@@ -3,12 +3,22 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-PASSWORD='Ew8/kDNfo46M3~*~PV;dv273N!pU'
+# Senha do papel hotel_app. Sem valor padrão: segredo não fica versionado. Exemplo de uso:
+#   HOTEL_APP_PASSWORD="$(openssl rand -hex 32)" bash scripts/setup_db.sh
+# Guarde o valor: rodar de novo troca a senha do papel.
+if [ -z "${HOTEL_APP_PASSWORD:-}" ]; then
+  echo "Erro: defina HOTEL_APP_PASSWORD com a senha do papel hotel_app." >&2
+  exit 1
+fi
 
 sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'hotel_app'" | grep -q 1 || \
-  sudo -u postgres psql -c "CREATE ROLE hotel_app WITH LOGIN PASSWORD '$PASSWORD';"
+  sudo -u postgres psql -c "CREATE ROLE hotel_app WITH LOGIN;"
 
-sudo -u postgres psql -c "ALTER ROLE hotel_app WITH LOGIN PASSWORD '$PASSWORD';"
+# Pela entrada padrão, e não por -c: argumento de comando aparece na lista de processos.
+# Aspa simples vira duas, como o SQL pede.
+QUOTE="'"
+printf "SET standard_conforming_strings = on;\nALTER ROLE hotel_app WITH LOGIN PASSWORD '%s';\n" \
+  "${HOTEL_APP_PASSWORD//$QUOTE/$QUOTE$QUOTE}" | sudo -u postgres psql -v ON_ERROR_STOP=1
 
 sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'hotel_db'" | grep -q 1 || \
   sudo -u postgres createdb hotel_db
