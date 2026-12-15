@@ -4,6 +4,22 @@
 não pode ser delegado a agente de IA.
 **Prazo:** 15/01/2027. O desenvolvimento não espera por isso.
 
+## O que o governo exige
+
+| Ambiente | Exigência | Situação do grupo |
+|---|---|---|
+| **Produção** | CNPJ ativo com CNAE compatível, Cadastur regular como meio de hospedagem, CPF do responsável pela FNRH informado no Cadastur e login gov.br | **Impedido:** não há hotel. Pessoa física só se cadastra como guia de turismo |
+| **Homologação** | O guia oficial pede só um CPF para a conta de *staging*. Não diz como ligá-la a um hotel | **A tentar** |
+
+Não há, nas fontes lidas, cadastro próprio para empresa de software: cada hotel gera a sua chave e a
+informa ao PMS. **Não abrir CNPJ ou MEI para isso:** seria declarar um hotel que não existe.
+
+Fontes, lidas em 15/12/2026:
+[serviço do Cadastur](https://www.gov.br/pt-br/servicos/cadastrar-prestadora-de-servico-turistico),
+[Portaria MTur 105/2018, arts. 2º e 3º](https://www.contabeis.com.br/legislacao/3611312/portaria-mtur-105-2018/) (reprodução em site não oficial),
+[módulo do meio de hospedagem](https://www.gov.br/turismo/pt-br/acesso-a-informacao/acoes-e-programas/programas-projetos-acoes-obras-e-atividades/ficha-nacional-de-registro-de-hospedes/modulo-meio-de-hospedagem) e
+`original/homologacao-govbr-staging.pdf`.
+
 ## Passo a passo
 
 1. Acesse `https://sso.staging.acesso.gov.br/`, digite o seu CPF, aceite o termo e escolha **"Tentar de outra forma"**. É um ambiente de testes, separado da sua conta gov.br real.
@@ -34,6 +50,7 @@ Enviar em [form.omni.serpro.gov.br](https://form.omni.serpro.gov.br/geral?codigo
 > 4. Há limite de requisições e tamanho máximo para `numero_reserva`?
 > 5. Como corrigir, pela API, uma ficha já aceita com dado incorreto?
 > 6. O Boletim de Ocupação Hoteleira (BOH) ainda deve ser enviado, ou a FNRH Digital o substitui?
+> 7. O cabeçalho `cpf_solicitante` deve levar o CPF do funcionário que fez o check-in ou o do responsável pela FNRH informado no Cadastur?
 
 ## Registro das tentativas
 

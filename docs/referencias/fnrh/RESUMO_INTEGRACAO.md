@@ -114,6 +114,9 @@ O simulador segue as tabelas, não os exemplos, nestes casos:
 
 A portaria não cita o Boletim de Ocupação Hoteleira (BOH) nem define penalidade.
 
+O Decreto 13.197/2026, publicado em 07/12/2026, regulamenta a Lei 11.771/2008 e revoga o Decreto
+7.381/2010. Não cita a FNRH. [Texto](https://portaldalegislacao.presidencia.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d13197.htm).
+
 O Anexo I também lista origem imediata, próximo destino e placa do veículo, que a API v2 não recebe.
 
 ## 8. Perguntas ao Serpro
@@ -124,3 +127,4 @@ O Anexo I também lista origem imediata, próximo destino e placa do veículo, q
 4. Há limite de requisições, e qual o tamanho máximo do `numero_reserva`?
 5. Como corrigir pela API uma ficha aceita com dado errado?
 6. O BOH ainda precisa ser enviado, ou a FNRH Digital o substitui?
+7. O `cpf_solicitante` é o de quem fez o check-in ou o do responsável no Cadastur? O manual diz que ele "rastreia quem fez o acesso"; um [fornecedor de PMS](https://desbravador.movidesk.com/kb/pt-br/article/571702/) orienta usar o do responsável.
