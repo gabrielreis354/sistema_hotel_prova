@@ -36,11 +36,19 @@ const migrate = () => run(process.execPath, ['command.js', 'migrate'], {
     env: { ...process.env, POSTGRES_DB: DATABASE },
 });
 
-const STATUS_COLUMNS = `
-    SELECT table_name, udt_name, column_default, is_nullable
+// `consumptions` é legada: só existe no schema.sql, o Model saiu do código (D-27).
+// O default uuid_generate_v4() dos ids também: nos Models, quem gera o UUID é a aplicação.
+const COLUMNS = `
+    SELECT table_name, column_name, udt_name, character_maximum_length, is_nullable,
+           NULLIF(column_default, 'uuid_generate_v4()') AS column_default
       FROM information_schema.columns
-     WHERE column_name = 'status' AND table_name IN ('event_quotes', 'contracts', 'contract_installments')
-     ORDER BY table_name`;
+     WHERE table_schema = 'public' AND table_name <> 'consumptions'
+     ORDER BY table_name, column_name`;
+
+const ENUM_VALUES = `
+    SELECT t.typname, e.enumlabel
+      FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+     ORDER BY t.typname, e.enumsortorder`;
 
 beforeAll(async () => {
     await onDatabase('postgres', async (client) => {
@@ -65,10 +73,10 @@ describe('setup:db — schema.sql seguido do migrate', () => {
         expect(rows[0].outbox).toBe('outbox');
     });
 
-    it('as colunas de status ficam iguais às do banco criado só pelos Models', async () => {
-        const fromSchemaSql = await onDatabase(DATABASE, (client) => client.query(STATUS_COLUMNS));
-        const fromModels = await onDatabase(process.env.POSTGRES_DB, (client) => client.query(STATUS_COLUMNS));
-        expect(fromSchemaSql.rows).toHaveLength(3);
+    it.each([['colunas', COLUMNS], ['valores dos ENUMs', ENUM_VALUES]])('%s iguais às do banco criado só pelos Models', async (_, query) => {
+        const fromSchemaSql = await onDatabase(DATABASE, (client) => client.query(query));
+        const fromModels = await onDatabase(process.env.POSTGRES_DB, (client) => client.query(query));
+        expect(fromModels.rows.length).toBeGreaterThan(0);
         expect(fromSchemaSql.rows).toEqual(fromModels.rows);
     });
 
