@@ -676,6 +676,58 @@ export interface paths {
                          * @example 30
                          */
                         deposit_percent?: number;
+                        /**
+                         * @description Nome empresarial
+                         * @example Aurora Hotelaria Ltda
+                         */
+                        legal_name?: string | null;
+                        /**
+                         * @description Inscrição municipal
+                         * @example 12345-6
+                         */
+                        municipal_registration?: string | null;
+                        /**
+                         * @description CEP; gravado só com os 8 dígitos
+                         * @example 12940000
+                         */
+                        zip_code?: string | null;
+                        /** @example Rua das Flores */
+                        street?: string | null;
+                        /** @example 100 */
+                        street_number?: string | null;
+                        /** @example Bloco A */
+                        address_complement?: string | null;
+                        /** @example Centro */
+                        neighborhood?: string | null;
+                        /** @example Atibaia */
+                        city?: string | null;
+                        /**
+                         * @description Sigla do estado
+                         * @example SP
+                         */
+                        state?: string | null;
+                        /**
+                         * @description Código IBGE do município, 7 dígitos
+                         * @example 3504107
+                         */
+                        city_ibge_code?: string | null;
+                        /** @example 26.012345.10.0001-1 */
+                        cadastur_number?: string | null;
+                        /**
+                         * Format: date
+                         * @example 2027-12-31
+                         */
+                        cadastur_expires_at?: string | null;
+                        /**
+                         * @description Horário de entrada, HH:MM
+                         * @example 14:00
+                         */
+                        check_in_time?: string | null;
+                        /**
+                         * @description Horário de saída, HH:MM
+                         * @example 12:00
+                         */
+                        check_out_time?: string | null;
                     };
                 };
             };
@@ -776,6 +828,11 @@ export interface paths {
                          * @enum {string}
                          */
                         role?: "ADMIN" | "RECEPTIONIST" | "WAITER";
+                        /**
+                         * @description Opcional; gravado só com dígitos
+                         * @example 529.982.247-25
+                         */
+                        cpf?: string | null;
                     };
                 };
             };
@@ -789,7 +846,7 @@ export interface paths {
                         "application/json": components["schemas"]["User"];
                     };
                 };
-                /** @description Campos obrigatórios ausentes ou role inválido */
+                /** @description Campos obrigatórios ausentes, role ou CPF inválido */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -856,7 +913,7 @@ export interface paths {
                 };
             };
         };
-        /** Atualiza usuário */
+        /** Atualiza usuário (só os campos enviados) */
         put: {
             parameters: {
                 query?: never;
@@ -866,7 +923,23 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        /** Format: email */
+                        email?: string;
+                        password?: string;
+                        /** @enum {string} */
+                        role?: "ADMIN" | "RECEPTIONIST" | "WAITER";
+                        /**
+                         * @description Vazio apaga
+                         * @example 529.982.247-25
+                         */
+                        cpf?: string | null;
+                    };
+                };
+            };
             responses: {
                 /** @description Atualizado (sem password_hash) */
                 200: {
@@ -877,7 +950,7 @@ export interface paths {
                         "application/json": components["schemas"]["User"];
                     };
                 };
-                /** @description role inválido */
+                /** @description role ou CPF inválido */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4835,6 +4908,63 @@ export interface components {
              * @example 30
              */
             deposit_percent?: number;
+            /**
+             * @description Nome empresarial
+             * @example Aurora Hotelaria Ltda
+             */
+            legal_name?: string | null;
+            /**
+             * @description Inscrição municipal
+             * @example 12345-6
+             */
+            municipal_registration?: string | null;
+            /**
+             * @description CEP; gravado só com os 8 dígitos
+             * @example 12940000
+             */
+            zip_code?: string | null;
+            /** @example Rua das Flores */
+            street?: string | null;
+            /** @example 100 */
+            street_number?: string | null;
+            /** @example Bloco A */
+            address_complement?: string | null;
+            /** @example Centro */
+            neighborhood?: string | null;
+            /** @example Atibaia */
+            city?: string | null;
+            /**
+             * @description Sigla do estado
+             * @example SP
+             */
+            state?: string | null;
+            /**
+             * @description Código IBGE do município, 7 dígitos
+             * @example 3504107
+             */
+            city_ibge_code?: string | null;
+            /** @example 26.012345.10.0001-1 */
+            cadastur_number?: string | null;
+            /**
+             * Format: date
+             * @example 2027-12-31
+             */
+            cadastur_expires_at?: string | null;
+            /**
+             * @description Horário de entrada, HH:MM
+             * @example 14:00
+             */
+            check_in_time?: string | null;
+            /**
+             * @description Horário de saída, HH:MM
+             * @example 12:00
+             */
+            check_out_time?: string | null;
+            /**
+             * @description MISSING: falta número ou validade; EXPIRING: vence em até 30 dias
+             * @enum {string}
+             */
+            cadastur_status?: "MISSING" | "VALID" | "EXPIRING" | "EXPIRED";
         };
         /** @description Formato usado quando mais de um campo pode falhar validação ao mesmo tempo (contraste com Error, que traz uma única mensagem) */
         ValidationErrors: {
@@ -4857,6 +4987,11 @@ export interface components {
             email?: string;
             /** @enum {string} */
             role?: "ADMIN" | "RECEPTIONIST" | "WAITER";
+            /**
+             * @description Só dígitos. Exigido pela FNRH Digital de quem faz o check-in
+             * @example 52998224725
+             */
+            cpf?: string | null;
         };
         Product: {
             /** Format: uuid */
@@ -5131,6 +5266,11 @@ export interface components {
             city?: string;
             /** @example SP */
             state?: string;
+            /**
+             * @description Código IBGE do município
+             * @example 3550308
+             */
+            city_ibge_code?: string | null;
             /** @example até 610 - lado par */
             complement?: string | null;
         };

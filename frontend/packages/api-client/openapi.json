@@ -56,6 +56,94 @@
             "type": "integer",
             "example": 30,
             "description": "Percentual do sinal PIX cobrado na reserva online (0–100)"
+          },
+          "legal_name": {
+            "type": "string",
+            "nullable": true,
+            "example": "Aurora Hotelaria Ltda",
+            "description": "Nome empresarial"
+          },
+          "municipal_registration": {
+            "type": "string",
+            "nullable": true,
+            "example": "12345-6",
+            "description": "Inscrição municipal"
+          },
+          "zip_code": {
+            "type": "string",
+            "nullable": true,
+            "example": "12940000",
+            "description": "CEP; gravado só com os 8 dígitos"
+          },
+          "street": {
+            "type": "string",
+            "nullable": true,
+            "example": "Rua das Flores"
+          },
+          "street_number": {
+            "type": "string",
+            "nullable": true,
+            "example": "100"
+          },
+          "address_complement": {
+            "type": "string",
+            "nullable": true,
+            "example": "Bloco A"
+          },
+          "neighborhood": {
+            "type": "string",
+            "nullable": true,
+            "example": "Centro"
+          },
+          "city": {
+            "type": "string",
+            "nullable": true,
+            "example": "Atibaia"
+          },
+          "state": {
+            "type": "string",
+            "nullable": true,
+            "example": "SP",
+            "description": "Sigla do estado"
+          },
+          "city_ibge_code": {
+            "type": "string",
+            "nullable": true,
+            "example": "3504107",
+            "description": "Código IBGE do município, 7 dígitos"
+          },
+          "cadastur_number": {
+            "type": "string",
+            "nullable": true,
+            "example": "26.012345.10.0001-1"
+          },
+          "cadastur_expires_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "example": "2027-12-31"
+          },
+          "check_in_time": {
+            "type": "string",
+            "nullable": true,
+            "example": "14:00",
+            "description": "Horário de entrada, HH:MM"
+          },
+          "check_out_time": {
+            "type": "string",
+            "nullable": true,
+            "example": "12:00",
+            "description": "Horário de saída, HH:MM"
+          },
+          "cadastur_status": {
+            "type": "string",
+            "enum": [
+              "MISSING",
+              "VALID",
+              "EXPIRING",
+              "EXPIRED"
+            ],
+            "description": "MISSING: falta número ou validade; EXPIRING: vence em até 30 dias"
           }
         }
       },
@@ -101,6 +189,12 @@
               "RECEPTIONIST",
               "WAITER"
             ]
+          },
+          "cpf": {
+            "type": "string",
+            "nullable": true,
+            "example": "52998224725",
+            "description": "Só dígitos. Exigido pela FNRH Digital de quem faz o check-in"
           }
         }
       },
@@ -613,6 +707,12 @@
           "state": {
             "type": "string",
             "example": "SP"
+          },
+          "city_ibge_code": {
+            "type": "string",
+            "nullable": true,
+            "example": "3550308",
+            "description": "Código IBGE do município"
           },
           "complement": {
             "type": "string",
@@ -2448,6 +2548,84 @@
                     "type": "integer",
                     "example": 30,
                     "description": "Percentual do sinal PIX cobrado na reserva online (0–100)"
+                  },
+                  "legal_name": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "Aurora Hotelaria Ltda",
+                    "description": "Nome empresarial"
+                  },
+                  "municipal_registration": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "12345-6",
+                    "description": "Inscrição municipal"
+                  },
+                  "zip_code": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "12940000",
+                    "description": "CEP; gravado só com os 8 dígitos"
+                  },
+                  "street": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "Rua das Flores"
+                  },
+                  "street_number": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "100"
+                  },
+                  "address_complement": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "Bloco A"
+                  },
+                  "neighborhood": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "Centro"
+                  },
+                  "city": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "Atibaia"
+                  },
+                  "state": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "SP",
+                    "description": "Sigla do estado"
+                  },
+                  "city_ibge_code": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "3504107",
+                    "description": "Código IBGE do município, 7 dígitos"
+                  },
+                  "cadastur_number": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "26.012345.10.0001-1"
+                  },
+                  "cadastur_expires_at": {
+                    "type": "string",
+                    "nullable": true,
+                    "format": "date",
+                    "example": "2027-12-31"
+                  },
+                  "check_in_time": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "14:00",
+                    "description": "Horário de entrada, HH:MM"
+                  },
+                  "check_out_time": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "12:00",
+                    "description": "Horário de saída, HH:MM"
                   }
                 }
               }
@@ -2557,6 +2735,12 @@
                       "WAITER"
                     ],
                     "description": "Default: RECEPTIONIST"
+                  },
+                  "cpf": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "529.982.247-25",
+                    "description": "Opcional; gravado só com dígitos"
                   }
                 }
               }
@@ -2575,7 +2759,7 @@
             }
           },
           "400": {
-            "description": "Campos obrigatórios ausentes ou role inválido",
+            "description": "Campos obrigatórios ausentes, role ou CPF inválido",
             "content": {
               "application/json": {
                 "schema": {
@@ -2641,7 +2825,43 @@
         "tags": [
           "Usuários"
         ],
-        "summary": "Atualiza usuário",
+        "summary": "Atualiza usuário (só os campos enviados)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "ADMIN",
+                      "RECEPTIONIST",
+                      "WAITER"
+                    ]
+                  },
+                  "cpf": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "529.982.247-25",
+                    "description": "Vazio apaga"
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Atualizado (sem password_hash)",
@@ -2654,7 +2874,7 @@
             }
           },
           "400": {
-            "description": "role inválido",
+            "description": "role ou CPF inválido",
             "content": {
               "application/json": {
                 "schema": {
