@@ -1,7 +1,7 @@
 # SPEC-12 — Obrigações legais do hotel
 
 **Prioridade:** 🔴 Crítica. São deveres que a lei impõe ao hotel que usa o sistema
-**Estado:** 🟡 Proposta, aguarda aprovação do grupo (§3 tem 7 decisões)
+**Estado:** 🟡 Proposta, aguarda aprovação do grupo (§3 tem 8 decisões)
 **Responsável:** Gabriel (backend), Sirlande (telas), Weslley (registros de acesso, dados da nota, segredo na nuvem)
 **Criado em:** 15/12/2026
 **Origem:** Documento 02 v1.7, RF-059 a RF-065; Documento 08 v1.6, T-12.0 a T-12.7
@@ -22,8 +22,9 @@ O MVP do 4º semestre opera o balcão, mas não cumpre o que a lei cobra do hote
 | E | O `ViaCepAddressProvider` descarta o código IBGE do município | RF-059 |
 | F | O hotel não tem Cadastur, horários nem credencial da FNRH | RF-054, RF-061, RF-062 |
 | G | O login não deixa registro de acesso | RF-065 |
+| H | As chaves do PIX são globais, no `.env`: com dois hotéis, o sinal de ambos cairia na mesma conta | RF-005, RF-026 |
 
-**Impeditivo conhecido.** A chave de produção exige hotel com Cadastur regular, que o grupo não tem.
+**Impeditivo conhecido.** A chave de produção exige CNPJ de hospedagem e Cadastur regular, que o grupo não tem.
 O professor aceitou a simulação nesse caso, desde que o impeditivo fique declarado. A tentativa de obter
 a chave de homologação segue em paralelo, com prazo em 15/01/2027.
 
@@ -38,16 +39,17 @@ recepção**. A integração com a FNRH fica pronta pelo manual: passar do simul
 | # | Pergunta | Proposta | Motivo |
 |---|---|---|---|
 | D-1 | Falta dado na ficha: o check-in trava? | **Não.** Entra, e a ficha fica `INCOMPLETE` com a lista do que falta. Exceção: data de nascimento, que é obrigatória | Hóspede no balcão à noite não pode ser barrado por CEP. Sem a data de nascimento, a regra do menor (RF-060) não funciona |
-| D-2 | Quem fez o check-in não tem CPF cadastrado? | A ficha fica `INCOMPLETE` até o usuário ter CPF. Nunca usar o de outra pessoa | O MTur audita por esse CPF |
+| D-2 | Quem fez o check-in não tem CPF cadastrado? | A ficha fica `INCOMPLETE` até o usuário ter CPF. Nunca usar o de outra pessoa | O manual diz que o CPF "rastreia quem fez o acesso". Um fornecedor de PMS orienta usar o do responsável no Cadastur; a dúvida está no chamado ao Serpro, e trocar a origem do CPF não muda o desenho |
 | D-3 | Gênero, raça e deficiência | Padrão "não informado". A tela oferece, não cobra | Raça e deficiência são dados sensíveis (LGPD, art. 5º, II) |
 | D-4 | Menor sem CPF nem passaporte | Registrado no sistema e contado em `quantidade_hospede_menor`, sem ficha própria, até o Serpro responder | A API exige documento de todo hóspede; a portaria (arts. 29 e 37) vincula o menor à ficha do responsável |
 | D-5 | Chegada antes do horário de entrada | Permitida, com aviso, sem cobrança automática | Quem decide antecipação é o hotel |
 | D-6 | Saída depois do horário | A tela avisa, e a recepção decide se lança diária extra | Cobrança automática gera disputa no balcão |
 | D-7 | Corrigir ficha já aceita | Fora do sistema: no portal da FNRH. A tela informa isso | O manual não descreve a correção pela API, e a pergunta foi incluída no chamado |
+| D-8 | Credenciais de terceiros | **Por hotel**, num só cofre cifrado: FNRH agora e PIX em seguida. No `.env` ficam só o ambiente, os segredos do próprio SaaS e a chave que cifra o cofre | Cada hotel recebe na própria conta e responde pela própria chave. O PIX por hotel é trabalho novo, de 3 a 5 dias-dev, e reduz a margem de ~22% para ~20% |
 
 ## 4. Escopo
 
-**Dentro:** RF-059 a RF-065, e os campos que eles exigem do hotel (RF-054), do usuário e da ficha (RF-055).
+**Dentro:** RF-059 a RF-065, e os campos que eles exigem do hotel (RF-054), do usuário e da ficha (RF-055). Credenciais por hotel, inclusive do PIX (D-8).
 
 **Fora:**
 
@@ -85,7 +87,8 @@ o mesmo que falará com o governo.
 | `reservation_guests` (nova) | Titular e acompanhantes, vínculo com o responsável, autorização do menor |
 | `reservations` | `checked_in_at`, `checked_out_at`, `travel_reason`, `transport_mode` |
 | `users` | `cpf` |
-| `tenants` | Horários, Cadastur, dados fiscais, usuário e chave cifrada da FNRH |
+| `tenants` | Horários, Cadastur e dados fiscais |
+| `tenant_credentials` (nova) | `tenant_id`, provedor, ambiente e segredo cifrado. Uma linha por hotel, provedor e ambiente |
 | `fnrh_submissions` (nova) | `tenant_id`, reserva, quem fez o check-in, situação, tentativas, próxima tentativa, motivo da recusa e ids devolvidos pelo MTur |
 
 `fnrh_submissions` **não guarda cópia do corpo enviado**: ele é montado na hora do envio. Assim não
@@ -98,12 +101,12 @@ há uma segunda cópia de dado pessoal para proteger e apagar.
 | `FNRH_PROVIDER` | `off`, `simulator`, `homologation`, `production`. Valor desconhecido impede o boot |
 | `FNRH_SIMULATOR_URL` | Endereço do simulador. Só vale com `simulator` |
 | `FNRH_PRODUCTION_ALLOWED` | `production` só sobe com `true` |
-| `FNRH_CREDENTIALS_KEY` | Chave que cifra as credenciais dos hotéis. Obrigatória se não for `off` |
+| `CREDENTIALS_KEY` | Chave que cifra o cofre de credenciais dos hotéis. Obrigatória se o provider não for `off` |
 
 Os endereços do governo ficam fixos no código, por provider: endereço livre permitiria desviar dado
 de hóspede e credencial para outro servidor.
 
-A credencial é **por hotel**, cifrada com AES-256-GCM e amarrada ao `tenant_id` e ao ambiente. Uma
+A credencial é **por hotel**, cifrada com AES-256-GCM e amarrada ao `tenant_id`, ao provedor e ao ambiente. Uma
 chave de homologação nunca é usada em produção.
 
 ### 5.4 Situações do envio
@@ -141,6 +144,11 @@ chave de homologação nunca é usada em produção.
 - **CA-12.m** Chave, CPF, documento e nome não aparecem em log.
 - **CA-12.n** Trocar simulador por homologação muda só variável de ambiente e credencial. Com a chave, os mesmos testes de contrato rodam lá; sem ela, o impeditivo fica registrado no Documento 08.
 
+### PIX por hotel (D-8)
+- **CA-12.aa** A cobrança usa a credencial do hotel da reserva. Hotel sem credencial não cobra com a de outro: a reserva direta informa que o pagamento está indisponível.
+- **CA-12.ab** O webhook identifica o hotel e valida o token dele antes de qualquer efeito. Token de um hotel não confirma pagamento de outro.
+- **CA-12.ac** A demonstração com o provider simulado continua sem credencial.
+
 ### Menores (RF-060)
 - **CA-12.o** Menor sem responsável na estadia nem autorização → 422 com `MINOR_WITHOUT_AUTHORIZATION`, sem mudar reserva nem quarto.
 - **CA-12.p** Desacompanhado só entra com autorização registrada: quem autoriza, documento, vínculo e tipo (firma reconhecida ou judicial).
@@ -176,6 +184,7 @@ API. Com `FNRH_PROVIDER=off`, o check-in se comporta como hoje.
 | T-12.1 | Estudo da API ✅ e credencial de homologação | Gabriel · Weslley | S15 | n |
 | T-05.8 | Hotel, usuários, credencial cifrada e aviso do Cadastur | Gabriel · Sirlande | S16–S17 | a, b, r |
 | T-12.4 A | Cliente, simulador, fila e worker, com ficha mínima | Gabriel | S17 | e–j, l, m |
+| T-12.8 | PIX por hotel, usando o mesmo cofre (nova, depende da D-8) | Gabriel · Weslley | S18–S19 | aa–ac |
 | T-12.2 | Horários, janela do check-in e diária | Gabriel | S18 | s, t, u |
 | T-12.7 | Registros de acesso | Weslley | S17 | y, z |
 | T-05.10 | Ficha completa e acompanhantes | Gabriel · Sirlande | S20–S22 | c, d |
@@ -200,5 +209,6 @@ Cada tarefa é dividida em PRs de até 3 dias, com `qa-redteam` antes do merge.
 ## 9. Ajustes nos documentos oficiais, depois da aprovação
 
 - **Documento 02:** CPF do usuário (RF-054), gênero, raça, deficiência, transporte e município (RF-055), envio da saída (RF-059) e tipo da autorização (RF-060).
-- **Documento 04:** tabela `fnrh_submissions` e campos do §5.2.
-- **Documento 08:** início real em 15/12, calendário e a regra do professor sobre impeditivo legal.
+- **Documento 04:** tabelas `fnrh_submissions`, `tenant_credentials` e campos do §5.2.
+- **Documento 02, RF-059:** trocar o Decreto 7.381/2010 pelo 13.197/2026, que o revogou em 07/12/2026.
+- **Documento 08:** T-12.8, início real em 15/12, calendário e a regra do professor sobre impeditivo legal.
