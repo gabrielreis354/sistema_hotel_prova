@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import request from 'supertest';
 import sequelize from '../database/connections/sequelize.js';
@@ -26,7 +27,10 @@ beforeAll(async () => {
     hotelB = await registerAndLogin(app, { tenantName: 'Cofre B' });
 });
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+});
 
 describe('API do cofre', () => {
     it('hotel novo: lista os ambientes, nenhum configurado', async () => {
@@ -94,6 +98,7 @@ describe('API do cofre', () => {
         [{}], [{ username: 'a' }], [{ api_key: 'b' }], [{ username: ' ', api_key: 'b' }],
         [{ username: 'com:doispontos', api_key: 'b' }], [{ username: 'a', api_key: 'b\r\nX: 1' }],
         [{ username: 'a', api_key: 123 }], [{ username: 'a', api_key: 'x'.repeat(501) }],
+        [{ username: 'a', api_key: 'colada\u200B' }],
     ])('recusa %j com 400, sem repetir o valor e sem alterar o gravado', async (body) => {
         const before = await rows();
         const res = await put(body);
@@ -121,6 +126,25 @@ describe('API do cofre', () => {
         expect((await put(CREDENTIAL)).status).toBe(503);
         expect(await rows()).toEqual(before);
         expect((await list()).status).toBe(200);
+        expect((await request(app).delete(url()).set(...auth(hotelA.jwt))).status).toBe(204);
+    });
+
+    it('o segredo não vai ao log: gravação, 400 e 503', async () => {
+        const spies = ['log', 'info', 'warn', 'error', 'debug'].map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
+        expect((await put(CREDENTIAL)).status).toBe(200);
+        expect((await put({ ...CREDENTIAL, username: `${CREDENTIAL.username}:x` })).status).toBe(400);
+        vi.stubEnv('CREDENTIALS_KEY', '');
+        expect((await put(CREDENTIAL)).status).toBe(503);
+
+        const logged = inspect(spies.flatMap((spy) => spy.mock.calls), { depth: null });
+        expect(logged).toContain('CREDENTIALS_KEY'); // o 503 foi registrado: o espião está funcionando
+        expect(logged).not.toContain(CREDENTIAL.username);
+        expect(logged).not.toContain(CREDENTIAL.api_key);
+    });
+
+    it('espaços nas pontas não entram na credencial', async () => {
+        await put({ username: ` ${CREDENTIAL.username} `, api_key: `${CREDENTIAL.api_key}  ` });
+        expect(await read(hotelA.tenantId)).toEqual(CREDENTIAL);
     });
 });
 

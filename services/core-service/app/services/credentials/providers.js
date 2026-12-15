@@ -4,12 +4,13 @@
  * O PIX por hotel entra aqui na T-12.8.
  */
 const MAX_LENGTH = 500;
-const CONTROL_CHARS = /\p{Cc}/u;
+// Controle, formatação invisível (espaço de largura zero, comum ao colar) e substituto solto.
+const INVALID_CHARS = /[\p{Cc}\p{Cf}\p{Cs}]/u;
 
 const textError = (field, value) => {
     if (typeof value !== 'string' || value.trim() === '') return `${field} é obrigatório`;
     if (value.length > MAX_LENGTH) return `${field} deve ter até ${MAX_LENGTH} caracteres`;
-    if (CONTROL_CHARS.test(value)) return `${field} tem caractere inválido`;
+    if (INVALID_CHARS.test(value)) return `${field} tem caractere inválido`;
     return null;
 };
 
