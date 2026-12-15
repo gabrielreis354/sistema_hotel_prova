@@ -72,6 +72,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS users_email_tenant_unique
   ON users (email, tenant_id)
   WHERE deleted_at IS NULL;
 
+-- Credenciais de terceiros por hotel (SPEC-12, D-8). `secret` só guarda texto cifrado
+-- (app/utils/credentialCipher.js). Sem deleted_at: credencial removida sai do banco.
+-- Model: app/Models/TenantCredentialModel.js  |  tableName: 'tenant_credentials'
+CREATE TABLE IF NOT EXISTS tenant_credentials (
+  id          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id   UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  provider    TEXT NOT NULL,
+  environment TEXT NOT NULL,
+  secret      TEXT NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS tenant_credentials_slot_unique
+  ON tenant_credentials (tenant_id, provider, environment);
+
 -- =============================================================================
 -- 4) Categorias de quarto
 -- Model: app/Models/RoomCategoryModel.js  |  tableName: 'room_categories'
@@ -570,6 +586,7 @@ $$ LANGUAGE plpgsql;
 
 CREATE TRIGGER trg_tenants_updated_at         BEFORE UPDATE ON tenants           FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_users_updated_at           BEFORE UPDATE ON users             FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
+CREATE TRIGGER trg_tenant_credentials_updated BEFORE UPDATE ON tenant_credentials FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_room_categories_updated_at BEFORE UPDATE ON room_categories   FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_rooms_updated_at           BEFORE UPDATE ON rooms             FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_guests_updated_at          BEFORE UPDATE ON guests            FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();

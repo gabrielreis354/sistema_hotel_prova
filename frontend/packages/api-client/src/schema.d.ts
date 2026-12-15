@@ -777,6 +777,176 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tenants/me/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista as credenciais de terceiros do hotel, sem o segredo (ADMIN) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Um item por provedor e ambiente */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TenantCredential"][];
+                    };
+                };
+                /** @description Apenas ADMIN */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tenants/me/credentials/{provider}/{environment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "fnrh";
+                environment: "simulator" | "homologation" | "production";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Grava ou substitui a credencial do hotel (ADMIN). É cifrada e nunca volta na API */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    provider: "fnrh";
+                    environment: "simulator" | "homologation" | "production";
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Usuário da chave; não pode ter ":" */
+                        username: string;
+                        api_key: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Credencial gravada */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TenantCredential"];
+                    };
+                };
+                /** @description Campo ausente ou inválido */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Apenas ADMIN */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Provedor ou ambiente desconhecido */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Servidor sem CREDENTIALS_KEY */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Apaga a credencial do hotel (ADMIN) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    provider: "fnrh";
+                    environment: "simulator" | "homologation" | "production";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Credencial apagada */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Apenas ADMIN */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Credencial não configurada, ou provedor ou ambiente desconhecido */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -4975,6 +5145,15 @@ export interface components {
              *     ]
              */
             errors?: string[];
+        };
+        TenantCredential: {
+            /** @enum {string} */
+            provider: "fnrh";
+            /** @enum {string} */
+            environment: "simulator" | "homologation" | "production";
+            configured: boolean;
+            /** Format: date-time */
+            updated_at: string | null;
         };
         User: {
             /** Format: uuid */

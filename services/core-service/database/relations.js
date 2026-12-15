@@ -16,11 +16,15 @@ import AccountModel from "../app/Models/AccountModel.js";
 import AccountItemModel from "../app/Models/AccountItemModel.js";
 // Sem associações: importado para o sync criar a tabela outbox (T-01.4).
 import "../app/Models/OutboxModel.js";
+import TenantCredentialModel from "../app/Models/TenantCredentialModel.js";
 
 export default function initRelations() {
     // 1) Relacionamentos de Tenants (SaaS Multi-tenant)
     TenantModel.hasMany(UserModel, { foreignKey: "tenant_id", as: "users" });
     UserModel.belongsTo(TenantModel, { foreignKey: "tenant_id", as: "tenant" });
+
+    TenantModel.hasMany(TenantCredentialModel, { foreignKey: "tenant_id", as: "credentials" });
+    TenantCredentialModel.belongsTo(TenantModel, { foreignKey: "tenant_id", as: "tenant" });
 
     TenantModel.hasMany(RoomCategoryModel, { foreignKey: "tenant_id", as: "room_categories" });
     RoomCategoryModel.belongsTo(TenantModel, { foreignKey: "tenant_id", as: "tenant" });

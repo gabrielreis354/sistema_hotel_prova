@@ -52,6 +52,17 @@ spec:
                 secretKeyRef:
                   name: hotel-secret
                   key: PIX_WEBHOOK_SECRET
+            # Cofre de credenciais dos hotéis (SPEC-12). Secret à parte e fora do repositório, que é
+            # público: com a chave versionada, a cifra não protegeria nada. Opcional: sem ele o
+            # backend sobe e só gravar credencial responde 503. Para criar, no namespace do backend:
+            #   kubectl create secret generic hotel-credentials-key \
+            #     --from-literal=CREDENTIALS_KEY="$(openssl rand -hex 32)"
+            - name: CREDENTIALS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: hotel-credentials-key
+                  key: CREDENTIALS_KEY
+                  optional: true
             # Token do scrape de /metrics (T-02.4) — o Prometheus lê o mesmo valor do secret.
             - name: METRICS_TOKEN
               valueFrom:
