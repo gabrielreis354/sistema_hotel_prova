@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button, Input } from '@hotel/ui';
 import { decimalToCents, formatBRL, multiplyCents } from '@hotel/domain';
 import type { AccountItem } from '../accountsApi.js';
-import { canUndo, parseQuantity, type QueueEntry } from '../queueCore.js';
-import { fieldText, lastTapAt } from '../quantityField.js';
+import { canUndo, type QueueEntry } from '../queueCore.js';
+import { fieldText, lastTapAt, nextQuantity, QUANTITY_ZERO_HINT, quantityTextInvalid } from '../quantityField.js';
 import { useNow } from '../queueStore.js';
 import { itemLine, undoAccessibleName, undoLabel, undoSecondsLeft } from '../accountTotals.js';
 
@@ -46,6 +46,7 @@ function QuantityField({
   const [editing, setEditing] = useState(false);
   const lastSent = useRef(quantity);
   const input = useRef<HTMLInputElement>(null);
+  const hintId = useId();
   const keep = useRef({ quantity, onChange });
   keep.current = { quantity, onChange };
 
@@ -69,41 +70,54 @@ function QuantityField({
     };
   }, [onLostFocus]);
 
+  const invalid = quantityTextInvalid(text);
   return (
-    <Input
-      ref={input}
-      type="text"
-      inputMode="numeric"
-      pattern="[0-9]*"
-      autoComplete="off"
-      enterKeyHint="done"
-      aria-label={`Quantidade de ${description}`}
-      className="min-h-touch w-16 shrink-0 px-2 text-center tabular-nums xl:min-h-0"
-      value={text}
-      onFocus={(e) => {
-        setEditing(true);
-        onEditing(true);
-        onChange(quantity);
-        const el = e.currentTarget;
-        window.requestAnimationFrame(() => el.setSelectionRange(0, el.value.length));
-      }}
-      onBlur={() => {
-        setEditing(false);
-        onEditing(false);
-        setText(String(quantity));
-        onChange(quantity);
-      }}
-      onKeyDown={(e) => {
-        // Enter conclui: o foco vai para a lista (não para o body), e a janela corre os 5 s.
-        if (e.key === 'Enter') onLostFocus();
-      }}
-      onChange={(e) => {
-        setText(e.target.value);
-        const n = parseQuantity(e.target.value);
-        if (n !== null) lastSent.current = n;
-        onChange(n ?? quantity);
-      }}
-    />
+    // Coluna estreita: o aviso do zero cabe embaixo do campo, em texto (🟡-1 do red team de 22/11).
+    <div className="flex shrink-0 flex-col items-center">
+      <Input
+        ref={input}
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        autoComplete="off"
+        enterKeyHint="done"
+        aria-label={`Quantidade de ${description}`}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? hintId : undefined}
+        className="min-h-touch w-16 shrink-0 px-2 text-center tabular-nums xl:min-h-0"
+        value={text}
+        onFocus={(e) => {
+          setEditing(true);
+          onEditing(true);
+          onChange(quantity);
+          const el = e.currentTarget;
+          window.requestAnimationFrame(() => el.setSelectionRange(0, el.value.length));
+        }}
+        onBlur={() => {
+          setEditing(false);
+          onEditing(false);
+          setText(String(quantity));
+          onChange(quantity);
+        }}
+        onKeyDown={(e) => {
+          // Enter conclui: o foco vai para a lista (não para o body), e a janela corre os 5 s.
+          if (e.key === 'Enter') onLostFocus();
+        }}
+        onChange={(e) => {
+          // Só dígitos, até o teto: o campo mostra o que vai para a fila. Zero fica marcado e avisado.
+          const next = nextQuantity(e.target.value, quantity);
+          setText(next.text);
+          if (!next.invalid && next.text !== '') lastSent.current = next.quantity;
+          onChange(next.quantity);
+        }}
+      />
+      {invalid && (
+        <span id={hintId} className="mt-0.5 text-xs text-status-maintenance">
+          <span aria-hidden>{QUANTITY_ZERO_HINT.visible}</span>
+          <span className="sr-only">{QUANTITY_ZERO_HINT.spoken}</span>
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -208,7 +222,9 @@ export function ItemList({
           return (
             <Row key={item.id}>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm">
+                {/* Até 2 linhas, não 1 com reticências: "Cerveja l…" no celular de 360 px deixava
+                    duas cervejas iguais na hora de conferir o lançamento (QA de 24/11, 🟢-4). */}
+                <p className="line-clamp-2 break-words text-sm">
                   {line.quantityLabel && <span className="mr-1 font-medium tabular-nums">{line.quantityLabel}</span>}
                   {item.description}
                 </p>
@@ -227,7 +243,7 @@ export function ItemList({
           return (
             <Row key={entry.clientItemId} entryId={entry.clientItemId}>
               <div className="min-w-0 flex-1">
-                <p className={`truncate text-sm ${settled ? 'text-gray-500 line-through' : ''}`}>
+                <p className={`line-clamp-2 break-words text-sm ${settled ? 'text-gray-500 line-through' : ''}`}>
                   {/* Na janela de desfazer, a quantidade está no campo ao lado: o "6×" repetido só
                       tirava espaço do nome do produto no celular. */}
                   {entry.quantity !== 1 && !canUndo(entry, now) && (

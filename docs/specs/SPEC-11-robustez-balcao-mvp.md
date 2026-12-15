@@ -1,8 +1,9 @@
 # SPEC-11 — Robustez do balcão antes do congelamento
 
 **Prioridade:** 🟠 Alta. São defeitos que uma banca curiosa acha em minutos
-**Estado:** 🔵 Proposta, aguardando aprovação do Gabriel
-**Responsável:** Gabriel, com agentes de IA. Revisão: Sirlande
+**Estado:** ✅ Concluída em 22/11/2026 (T-11.1 a T-11.4 na `develop`). O CA-11.e fica para o 5º semestre
+**Responsável:** proposta do Gabriel. T-11.2 a T-11.4 assumidas pelo Sirlande e T-11.1 feita pelo Gabriel, com agentes de IA
+**Parecer:** Sirlande, 22/11 ([comentário no #179](https://github.com/gabrielreis354/sistema_hotel_prova/pull/179#issuecomment-7082022431))
 **Criado em:** 16/11/2026
 **Prazo:** 22/11, antes do congelamento de 24/11
 **Origem:**
@@ -33,7 +34,9 @@ Na demonstração e na mão de uma banca curiosa: **nenhum clique duplo vira err
 duplicado, nenhum CPF inválido ou repetido entra pelo balcão, nenhuma reserva nasce no passado e
 o painel do dia diz quando está sem conexão.**
 
-## 3. Decisões propostas (o Gabriel aprova ou troca)
+## 3. Decisões propostas
+
+> As decisões **executadas** estão na §8. Esta tabela é a proposta de 16/11, mantida como registro.
 
 | Decisão | Proposta | Motivo |
 |---|---|---|
@@ -81,9 +84,58 @@ reserva) e uma migração de normalização do CPF.
 | T-11.3 | Frontend: botões que gravam travados enquanto pendentes (rooms, ConfirmPanel) e mensagem de transição sem código interno | a, b |
 | T-11.4 | Frontend do painel Hoje: refetch dos cartões e faixa de sem conexão (depois do #165) | g, h |
 
+Ordem de execução (parecer de 22/11): T-11.3 → T-11.4 → T-11.2 → T-11.1.
+
 Cada tarefa vai em branch própria, com qa-redteam antes do merge e `pnpm e2e` verde no fim.
 
 ## 7. Riscos
 
 - A migração do CPF pode achar duplicatas reais no banco de demonstração. Por isso ela para e lista, sem decidir sozinha.
 - Validar CPF no balcão pode barrar um hóspede estrangeiro sem CPF. O campo continua opcional; o documento estrangeiro é da ficha FNRH (RF-055), no 5º semestre.
+
+## 8. Entrega (22/11/2026)
+
+### 8.1 Tarefas
+| Tarefa | Quem | PR | Commit do merge | Red team |
+|---|---|---|---|---|
+| T-11.3 | Sirlande | #202 | `705717e` | Aprovado com ressalvas, todas tratadas (`docs/qa/redteam_spec11-duplo-clique_22nov2026.md`) |
+| T-11.4 | Sirlande | #203 | `4cee1eb` | Aprovado com ressalvas, tratadas (`docs/qa/redteam_spec11-painel-hoje_22nov2026.md`) |
+| T-11.2 | Sirlande | #204 e #209 | `c7de38e`, `e2aae47` | 1ª rodada reprovada (datas fora de `AAAA-MM-DD`) e corrigida; 2ª rodada aprovada (`docs/qa/redteam_spec11-reserva-passado_22nov2026.md`) |
+| T-11.1 | Gabriel | #205 | `7261bf5` | `docs/qa/redteam_spec11-cpf-hospede_22nov2026.md` |
+
+### 8.2 Critérios de aceite
+| CA | Estado | Evidência |
+|---|---|---|
+| a | ✅ | Trava `src/lib/submitLock.ts`. Triplo clique deu 1 pedido em categoria, quarto, check-in, check-out, excluir quarto e liberar quarto; na `develop` anterior, a categoria saía com 201, 409 e 409. O `singleSubmit.test.ts` falha se uma tela voltar ao `mutate` direto |
+| b | ✅ | O 422 de transição perde o motivo do servidor quando ele traz código em CAIXA_ALTA. Textos legíveis ("Reserva já cancelada") ficam |
+| c | ✅ | #205: 400 para CPF inválido e gravação só com os dígitos. No `PUT`, só o CPF que muda é conferido |
+| d | ✅ | #205: duplicata procurada pelos dígitos (`idx_guests_tenant_cpf_digits`) → 409; em outro hotel é permitido |
+| e | ⏭️ 5º semestre | Migração de normalização adiada pelo parecer (🟢4): o seed já grava só dígitos (#196), e a busca acha os dois formatos |
+| f | ✅ | 422 `CHECK_IN_IN_PAST` no `POST` e no `PUT` que muda a entrada. Estender a saída de quem está na casa e trocar o quarto da chegada atrasada continuam 200 |
+| g | ✅ | Conferido no compose em 22/11: os cartões bateram com os blocos em 3,5 s após check-in, check-out e liberar quarto |
+| h | ✅ | Sem rede e sem dado, cada bloco e os cartões dizem "Sem conexão", com a faixa no topo. Com dado carregado, o dado fica |
+| i | ✅ | Roteiro Playwright verde no CI de todos os PRs. Nenhum contrato mudou para entradas válidas |
+
+### 8.3 Decisões executadas (o que mudou da proposta)
+| Decisão | Proposta (§3) | Executado | Motivo |
+|---|---|---|---|
+| Duplo clique | `disabled` enquanto pendente e descarte do 422 tardio | Trava síncrona por ref (`submitOnce`, `mutateOnce`, `promiseOnce`). Nenhum 422 tardio precisa ser descartado, porque o 2º pedido não sai | O `isPending` chega à tela depois do 2º clique. Reaproveita a trava do "Abrir mesa" (#197) |
+| Alcance da trava | Rooms e `ConfirmPanel` | Também o detalhe da reserva, a exclusão de quarto e categoria e o liberar quarto | Mesmo defeito, e o objetivo (§2) é "nenhum clique duplo vira erro falso" |
+| Código interno no 422 | Nunca mostrar | O motivo do servidor só aparece se não tiver palavra em CAIXA_ALTA | O padrão é esconder, e mensagens humanas do cancelamento continuam |
+| Reserva no passado | 422 na criação e na troca de datas | 422 `CHECK_IN_IN_PAST` só quando a entrada **muda** (parecer 🟡1), e 400 para data fora de `AAAA-MM-DD` | Estender a saída de quem está na casa dava 422. A comparação de texto deixava passar `2026-11-3` (🔴 do red team) |
+| CPF no `PUT` | Validar sempre | Só quando o CPF muda (parecer 🟡2) | A tela reenvia o CPF, e o cadastro antigo com CPF inválido ficaria sem edição |
+| Normalização (D) | Gravar só dígitos com migração | Só dígitos nas gravações novas (#205); migração no 5º semestre | Sem risco para a demonstração (parecer 🟢4) |
+| Painel sem rede | Faixa com o `useOnline` | Faixa mais "Sem conexão" em cada bloco sem dado; erro só quando não há dado | "Carregando…" e o vazio mentem sem rede; o Wi-Fi sem internet trocava a lista pelo erro (🟡 do red team) |
+| Cartões atrasados | `refetchInterval` + 2º refetch | 60 s na ocupação e 2º refetch 3 s depois da ação. `useOccupancy` com o parâmetro opcional | A tela de Indicadores (área do Weslley) não muda |
+
+### 8.4 Pendências (depois do congelamento)
+| Pendência | Observação |
+|---|---|
+| CA-11.e, migração de normalização do CPF | 5º semestre. Se achar duplicata, para e lista os ids |
+| 3º clique no detalhe da reserva entre a resposta e o refetch | Dá 422 e troca o sucesso pelo erro. Já existia antes da SPEC-11 |
+| Check-in sem rede fica pausado e envia sozinho quando a rede volta | Decisão de produto: envio tardio ou aviso imediato |
+| `useOnline` só vê a interface de rede | Com Wi-Fi sem internet, a faixa do painel não aparece. O dado fica e o erro some |
+| Reserva-bloco B2B pode nascer no passado | Repassado ao Gabriel (`docs/qa/repasses/para_gabriel_22112026.md`); pode ser legítimo |
+| Teto de estadia | Saída como `9999-12-31` estoura o `NUMERIC(12,2)` do total (500). Já existia antes |
+
+O relatório completo da sessão está em `docs/historico_sessao/sirlande/spec11_duplo_clique_painel_reserva_passado_22nov2026.md`.
