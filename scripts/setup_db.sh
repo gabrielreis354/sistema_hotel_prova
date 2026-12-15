@@ -3,9 +3,12 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# Senha do papel hotel_app. Sem valor padrão: segredo não fica versionado. Exemplo de uso:
-#   HOTEL_APP_PASSWORD="$(openssl rand -hex 32)" bash scripts/setup_db.sh
-# Guarde o valor: rodar de novo troca a senha do papel.
+# Senha do papel hotel_app. Sem valor padrão: segredo não fica versionado. Como usar:
+#   1. Gere a senha: openssl rand -hex 32
+#   2. Se services/core-service/.env usa o papel hotel_app, ponha-a em POSTGRES_PASSWORD antes:
+#      o migrate do fim deste script lê o .env e falharia com a senha antiga.
+#   3. HOTEL_APP_PASSWORD='<senha>' bash scripts/setup_db.sh
+# Rodar de novo com outro valor troca a senha do papel.
 if [ -z "${HOTEL_APP_PASSWORD:-}" ]; then
   echo "Erro: defina HOTEL_APP_PASSWORD com a senha do papel hotel_app." >&2
   exit 1
@@ -15,10 +18,11 @@ sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'hotel_app'" 
   sudo -u postgres psql -c "CREATE ROLE hotel_app WITH LOGIN;"
 
 # Pela entrada padrão, e não por -c: argumento de comando aparece na lista de processos.
-# Aspa simples vira duas, como o SQL pede.
+# log_statement: o servidor pode registrar DDL, e a senha iria junto. Aspa simples vira duas.
 QUOTE="'"
-printf "SET standard_conforming_strings = on;\nALTER ROLE hotel_app WITH LOGIN PASSWORD '%s';\n" \
+printf "SET log_statement = 'none';\nSET standard_conforming_strings = on;\nALTER ROLE hotel_app WITH LOGIN PASSWORD '%s';\n" \
   "${HOTEL_APP_PASSWORD//$QUOTE/$QUOTE$QUOTE}" | sudo -u postgres psql -v ON_ERROR_STOP=1
+unset HOTEL_APP_PASSWORD # o npm abaixo não precisa dela
 
 sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'hotel_db'" | grep -q 1 || \
   sudo -u postgres createdb hotel_db
