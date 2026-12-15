@@ -452,6 +452,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS corporate_clients_cpf_tenant_unique
   ON corporate_clients (cpf, tenant_id)
   WHERE deleted_at IS NULL;
 
+-- Tipos do status B2B. Os Models usam DataTypes.ENUM, e o Sequelize dá ao tipo o nome
+-- enum_<tabela>_<coluna>. Como TEXT, o migrate não convertia o valor padrão e parava no meio.
+-- CREATE TYPE não tem IF NOT EXISTS, daí o bloco.
+DO $$
+BEGIN
+  IF to_regtype('enum_event_quotes_status') IS NULL THEN
+    CREATE TYPE enum_event_quotes_status AS ENUM ('SENT', 'CONFIRMED', 'CANCELLED');
+  END IF;
+  IF to_regtype('enum_contracts_status') IS NULL THEN
+    CREATE TYPE enum_contracts_status AS ENUM ('GENERATED', 'SIGNED', 'CANCELLED');
+  END IF;
+  IF to_regtype('enum_contract_installments_status') IS NULL THEN
+    CREATE TYPE enum_contract_installments_status AS ENUM ('PENDING', 'PAID');
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS event_quotes (
   id                          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   tenant_id                   UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -466,13 +482,12 @@ CREATE TABLE IF NOT EXISTS event_quotes (
   desconto_pct                NUMERIC(5, 2) NOT NULL DEFAULT 0,
   total                       NUMERIC(10, 2) NOT NULL,
   observacoes                 TEXT,
-  status                      TEXT NOT NULL DEFAULT 'SENT',
+  status                      enum_event_quotes_status DEFAULT 'SENT',
   pdf_url                     TEXT,
   deleted_at                  TIMESTAMPTZ,
   created_at                  TIMESTAMPTZ DEFAULT now(),
   updated_at                  TIMESTAMPTZ DEFAULT now(),
-  CHECK (check_out > check_in),
-  CHECK (status IN ('SENT', 'CONFIRMED', 'CANCELLED'))
+  CHECK (check_out > check_in)
 );
 
 CREATE TABLE IF NOT EXISTS quote_services (
@@ -503,13 +518,12 @@ CREATE TABLE IF NOT EXISTS contracts (
   total                NUMERIC(10, 2) NOT NULL,
   testemunha_1         TEXT NOT NULL,
   testemunha_2         TEXT NOT NULL,
-  status               TEXT NOT NULL DEFAULT 'GENERATED',
+  status               enum_contracts_status DEFAULT 'GENERATED',
   pdf_url              TEXT,
   deleted_at           TIMESTAMPTZ,
   created_at           TIMESTAMPTZ DEFAULT now(),
   updated_at           TIMESTAMPTZ DEFAULT now(),
-  CHECK (check_out > check_in),
-  CHECK (status IN ('GENERATED', 'SIGNED', 'CANCELLED'))
+  CHECK (check_out > check_in)
 );
 
 CREATE TABLE IF NOT EXISTS contract_installments (
@@ -519,11 +533,10 @@ CREATE TABLE IF NOT EXISTS contract_installments (
   descricao       TEXT NOT NULL,
   data_vencimento DATE NOT NULL,
   valor           NUMERIC(10, 2) NOT NULL,
-  status          TEXT NOT NULL DEFAULT 'PENDING',
+  status          enum_contract_installments_status DEFAULT 'PENDING',
   paid_at         TIMESTAMPTZ,
   created_at      TIMESTAMPTZ DEFAULT now(),
-  updated_at      TIMESTAMPTZ DEFAULT now(),
-  CHECK (status IN ('PENDING', 'PAID'))
+  updated_at      TIMESTAMPTZ DEFAULT now()
 );
 
 -- =============================================================================
