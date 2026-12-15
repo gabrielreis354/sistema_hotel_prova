@@ -1,5 +1,5 @@
 import TenantModel from '../../Models/TenantModel.js';
-import { parseHotelProfile, presentTenant } from '../../utils/hotelProfile.js';
+import { parseHotelProfile, presentTenant, reconcileCityCode } from '../../utils/hotelProfile.js';
 import { logError } from '../../utils/logError.js';
 
 /**
@@ -35,12 +35,14 @@ export default async function UpdateTenantController(request, response) {
 
         const profile = parseHotelProfile(request.body);
         if (profile.error) return response.status(400).json({ error: profile.error });
+        const reconciled = reconcileCityCode(tenant, profile.values);
+        if (reconciled.error) return response.status(400).json({ error: reconciled.error });
 
         if (name !== undefined)            tenant.name = name.trim();
         if (legal_id !== undefined)        tenant.legal_id = legal_id;
         if (booking_enabled !== undefined) tenant.booking_enabled = booking_enabled;
         if (deposit_percent !== undefined) tenant.deposit_percent = deposit_percent;
-        tenant.set(profile.values);
+        tenant.set(reconciled.values);
 
         await tenant.save();
 

@@ -110,7 +110,7 @@
             "type": "string",
             "nullable": true,
             "example": "3504107",
-            "description": "Código IBGE do município, 7 dígitos"
+            "description": "Código IBGE do município, 7 dígitos. Mudar city ou state sem enviá-lo apaga o código"
           },
           "cadastur_number": {
             "type": "string",
@@ -2488,7 +2488,7 @@
         "summary": "Retorna a configuração do próprio hotel",
         "responses": {
           "200": {
-            "description": "Dados e config do hotel (booking_enabled, deposit_percent)",
+            "description": "Dados do hotel, configuração e situação do Cadastur",
             "content": {
               "application/json": {
                 "schema": {
@@ -2523,7 +2523,7 @@
         "tags": [
           "Hotel (Configuração)"
         ],
-        "summary": "Atualiza a config do hotel (ADMIN) — liga/desliga reservas online e ajusta o sinal",
+        "summary": "Atualiza os dados e a configuração do hotel (ADMIN), só os campos enviados",
         "requestBody": {
           "required": true,
           "content": {
@@ -2602,7 +2602,7 @@
                     "type": "string",
                     "nullable": true,
                     "example": "3504107",
-                    "description": "Código IBGE do município, 7 dígitos"
+                    "description": "Código IBGE do município, 7 dígitos. Mudar city ou state sem enviá-lo apaga o código"
                   },
                   "cadastur_number": {
                     "type": "string",

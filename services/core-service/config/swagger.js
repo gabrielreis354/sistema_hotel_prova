@@ -17,7 +17,7 @@ const hotelProfileProperties = {
     neighborhood: { type: 'string', nullable: true, example: 'Centro' },
     city: { type: 'string', nullable: true, example: 'Atibaia' },
     state: { type: 'string', nullable: true, example: 'SP', description: 'Sigla do estado' },
-    city_ibge_code: { type: 'string', nullable: true, example: '3504107', description: 'Código IBGE do município, 7 dígitos' },
+    city_ibge_code: { type: 'string', nullable: true, example: '3504107', description: 'Código IBGE do município, 7 dígitos. Mudar city ou state sem enviá-lo apaga o código' },
     cadastur_number: { type: 'string', nullable: true, example: '26.012345.10.0001-1' },
     cadastur_expires_at: { type: 'string', nullable: true, format: 'date', example: '2027-12-31' },
     check_in_time: { type: 'string', nullable: true, example: '14:00', description: 'Horário de entrada, HH:MM' },
@@ -763,14 +763,14 @@ const options = {
                     tags: ['Hotel (Configuração)'],
                     summary: 'Retorna a configuração do próprio hotel',
                     responses: {
-                        200: { description: 'Dados e config do hotel (booking_enabled, deposit_percent)', content: { 'application/json': { schema: { $ref: '#/components/schemas/Tenant' } } } },
+                        200: { description: 'Dados do hotel, configuração e situação do Cadastur', content: { 'application/json': { schema: { $ref: '#/components/schemas/Tenant' } } } },
                         401: { description: 'Sem token', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
                         404: { description: 'Hotel não encontrado', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
                     }
                 },
                 put: {
                     tags: ['Hotel (Configuração)'],
-                    summary: 'Atualiza a config do hotel (ADMIN) — liga/desliga reservas online e ajusta o sinal',
+                    summary: 'Atualiza os dados e a configuração do hotel (ADMIN), só os campos enviados',
                     requestBody: {
                         required: true,
                         content: { 'application/json': { schema: { type: 'object', properties: {

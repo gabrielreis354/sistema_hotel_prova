@@ -622,7 +622,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Dados e config do hotel (booking_enabled, deposit_percent) */
+                /** @description Dados do hotel, configuração e situação do Cadastur */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -651,7 +651,7 @@ export interface paths {
                 };
             };
         };
-        /** Atualiza a config do hotel (ADMIN) — liga/desliga reservas online e ajusta o sinal */
+        /** Atualiza os dados e a configuração do hotel (ADMIN), só os campos enviados */
         put: {
             parameters: {
                 query?: never;
@@ -707,7 +707,7 @@ export interface paths {
                          */
                         state?: string | null;
                         /**
-                         * @description Código IBGE do município, 7 dígitos
+                         * @description Código IBGE do município, 7 dígitos. Mudar city ou state sem enviá-lo apaga o código
                          * @example 3504107
                          */
                         city_ibge_code?: string | null;
@@ -4939,7 +4939,7 @@ export interface components {
              */
             state?: string | null;
             /**
-             * @description Código IBGE do município, 7 dígitos
+             * @description Código IBGE do município, 7 dígitos. Mudar city ou state sem enviá-lo apaga o código
              * @example 3504107
              */
             city_ibge_code?: string | null;

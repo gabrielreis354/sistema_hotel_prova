@@ -3,6 +3,7 @@ import request from 'supertest';
 import { createApp } from './helpers/createApp.js';
 import { truncateAll } from './helpers/db.js';
 import { registerAndLogin } from './helpers/auth.js';
+import { createCategory, createGuest, createReservation, createRoom } from './helpers/factories.js';
 import { CADASTUR_STATUS, cadasturStatus } from '../app/utils/cadasturStatus.js';
 
 // T-05.8 (RF-054, RF-061): dados do hotel que as obrigações legais pedem, Cadastur e CPF do usuário.
@@ -69,15 +70,36 @@ describe('dados do hotel em /tenants/me', () => {
         ['zip_code', '123'], ['zip_code', 12940000], ['zip_code', 'CEP 12940-000'],
         ['state', 'XX'], ['state', 'São Paulo'],
         ['city_ibge_code', '350410'], ['city_ibge_code', 'abcdefg'],
-        ['cadastur_expires_at', '31/12/2027'], ['cadastur_expires_at', '2027-02-30'],
+        ['cadastur_expires_at', '31/12/2027'], ['cadastur_expires_at', '2027-02-30'], ['cadastur_expires_at', '0000-01-01'],
         ['check_in_time', '24:00'], ['check_in_time', '9:00'], ['check_out_time', '12:60'],
         ['legal_name', 123], ['street', { a: 1 }], ['city', ['x']], ['cadastur_number', false],
+        ['street', 'x'.repeat(201)], ['street', 'Rua\u0000X'], ['city_ibge_code', '3304557'],
     ])('recusa %s = %j com 400 e não grava nada', async (campo, valor) => {
         const antes = (await get()).body;
         const res = await put({ name: 'Não pode gravar', [campo]: valor });
         expect(res.status).toBe(400);
         expect(res.body.error).toContain(campo);
         expect((await get()).body).toEqual(antes);
+    });
+
+    it('mudar cidade ou estado sem o código IBGE apaga o código antigo', async () => {
+        await put({ city: 'Atibaia', state: 'SP', city_ibge_code: '3504107' });
+        expect((await put({ city: 'Atibaia' })).body.city_ibge_code).toBe('3504107'); // nada mudou
+        expect((await put({ city: 'Niterói', state: 'RJ' })).body.city_ibge_code).toBeNull();
+        expect((await put({ city: 'Atibaia', state: 'SP', city_ibge_code: '3504107' })).body.city_ibge_code).toBe('3504107');
+    });
+
+    it('a validade do Cadastur conta no dia do hotel, não no de UTC', async () => {
+        // 22h de 15/12 em Brasília já é 16/12 em UTC.
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-16T01:00:00Z') });
+        try {
+            const login = await request(app).post('/auth/login').send({ email: hotelA.email, password: hotelA.password });
+            const res = await put({ cadastur_expires_at: '2026-12-15' }, login.body.token);
+            expect(res.status).toBe(200);
+            expect(res.body.cadastur_status).toBe('EXPIRING');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('um hotel não vê nem altera os dados do outro', async () => {
@@ -96,7 +118,7 @@ describe('dados do hotel em /tenants/me', () => {
     it('a página pública não expõe os dados fiscais', async () => {
         const res = await request(app).get(`/public/${hotelA.subdomain}/hotel`);
         expect(res.status).toBe(200);
-        expect(JSON.stringify(res.body)).not.toMatch(/Aurora Hotelaria|12345-6|cadastur/i);
+        expect(Object.keys(res.body).sort()).toEqual(['deposit_percent', 'name', 'subdomain']);
     });
 });
 
@@ -143,6 +165,17 @@ describe('CPF do usuário (CA-12.b)', () => {
         expect((await editar(body.id, { name: 'Outro', cpf })).status).toBe(400);
         const lido = await request(app).get(`/users/${body.id}`).set(...auth(hotelA.jwt));
         expect(lido.body).toMatchObject({ name: 'Ana', cpf: '52998224725' });
+    });
+
+    it('as reservas mostram só id e nome do usuário', async () => {
+        const category = await createCategory(app, hotelA.jwt);
+        const room = await createRoom(app, hotelA.jwt, category.id);
+        const guest = await createGuest(app, hotelA.jwt);
+        const reservation = await createReservation(app, hotelA.jwt, guest.id, room.id);
+        const lista = await request(app).get('/reservations').set(...auth(hotelA.jwt));
+        const uma = await request(app).get(`/reservations/${reservation.id}`).set(...auth(hotelA.jwt));
+        expect(Object.keys(lista.body.find((r) => r.id === reservation.id).user).sort()).toEqual(['id', 'name']);
+        expect(Object.keys(uma.body.user).sort()).toEqual(['id', 'name']);
     });
 
     it('PUT sem cpf mantém; vazio apaga', async () => {
