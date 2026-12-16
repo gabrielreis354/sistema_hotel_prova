@@ -163,6 +163,39 @@
           }
         }
       },
+      "TenantCredential": {
+        "type": "object",
+        "required": [
+          "provider",
+          "environment",
+          "configured",
+          "updated_at"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "fnrh"
+            ]
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "simulator",
+              "homologation",
+              "production"
+            ]
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
       "User": {
         "type": "object",
         "properties": {
@@ -2665,6 +2698,183 @@
           },
           "404": {
             "description": "Hotel não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/me/credentials": {
+      "get": {
+        "tags": [
+          "Hotel (Configuração)"
+        ],
+        "summary": "Lista as credenciais de terceiros do hotel, sem o segredo (ADMIN)",
+        "responses": {
+          "200": {
+            "description": "Um item por provedor e ambiente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TenantCredential"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Apenas ADMIN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/me/credentials/{provider}/{environment}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "provider",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "fnrh"
+            ]
+          }
+        },
+        {
+          "in": "path",
+          "name": "environment",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "simulator",
+              "homologation",
+              "production"
+            ]
+          }
+        }
+      ],
+      "put": {
+        "tags": [
+          "Hotel (Configuração)"
+        ],
+        "summary": "Grava ou substitui a credencial do hotel (ADMIN). É cifrada e nunca volta na API",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "username",
+                  "api_key"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "writeOnly": true,
+                    "description": "Usuário da chave; não pode ter \":\""
+                  },
+                  "api_key": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "writeOnly": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Credencial gravada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Campo ausente ou inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Apenas ADMIN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Provedor ou ambiente desconhecido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servidor sem CREDENTIALS_KEY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Hotel (Configuração)"
+        ],
+        "summary": "Apaga a credencial do hotel (ADMIN)",
+        "responses": {
+          "204": {
+            "description": "Credencial apagada"
+          },
+          "403": {
+            "description": "Apenas ADMIN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Credencial não configurada, ou provedor ou ambiente desconhecido",
             "content": {
               "application/json": {
                 "schema": {

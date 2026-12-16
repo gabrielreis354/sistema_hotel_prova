@@ -4,6 +4,7 @@ import { VALID_ROLES } from '../app/utils/roles.js';
 import { ACCOUNT_TYPES, ACCOUNT_STATUSES, ITEM_REASONS, ITEM_ORIGINS } from '../app/utils/accountEnums.js';
 import { PAYMENT_METHODS, PAYMENT_STATUSES } from '../app/utils/paymentEnums.js';
 import { ROOM_STATUSES } from '../app/utils/roomRules.js';
+import { CREDENTIAL_PROVIDERS } from '../app/services/credentials/providers.js';
 import { CADASTUR_STATUS } from '../app/utils/cadasturStatus.js';
 
 // Dados do hotel (RF-054): mesmos campos na leitura e na escrita de /tenants/me. Vazio apaga.
@@ -70,6 +71,16 @@ const options = {
                     type: 'object',
                     description: 'Formato usado quando mais de um campo pode falhar validação ao mesmo tempo (contraste com Error, que traz uma única mensagem)',
                     properties: { errors: { type: 'array', items: { type: 'string' }, example: ['name obrigatório', 'price_per_night obrigatório'] } }
+                },
+                TenantCredential: {
+                    type: 'object',
+                    required: ['provider', 'environment', 'configured', 'updated_at'],
+                    properties: {
+                        provider:    { type: 'string', enum: Object.keys(CREDENTIAL_PROVIDERS) },
+                        environment: { type: 'string', enum: CREDENTIAL_PROVIDERS.fnrh.environments },
+                        configured:  { type: 'boolean' },
+                        updated_at:  { type: 'string', format: 'date-time', nullable: true }
+                    }
                 },
                 User: {
                     type: 'object',
@@ -786,6 +797,46 @@ const options = {
                         400: { description: 'Valor inválido', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
                         403: { description: 'Apenas ADMIN', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
                         404: { description: 'Hotel não encontrado', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
+                    }
+                }
+            },
+            '/tenants/me/credentials': {
+                get: {
+                    tags: ['Hotel (Configuração)'],
+                    summary: 'Lista as credenciais de terceiros do hotel, sem o segredo (ADMIN)',
+                    responses: {
+                        200: { description: 'Um item por provedor e ambiente', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/TenantCredential' } } } } },
+                        403: { description: 'Apenas ADMIN', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
+                    }
+                }
+            },
+            '/tenants/me/credentials/{provider}/{environment}': {
+                parameters: [
+                    { in: 'path', name: 'provider', required: true, schema: { type: 'string', enum: Object.keys(CREDENTIAL_PROVIDERS) } },
+                    { in: 'path', name: 'environment', required: true, schema: { type: 'string', enum: CREDENTIAL_PROVIDERS.fnrh.environments } }
+                ],
+                put: {
+                    tags: ['Hotel (Configuração)'],
+                    summary: 'Grava ou substitui a credencial do hotel (ADMIN). É cifrada e nunca volta na API',
+                    requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['username', 'api_key'], properties: {
+                        username: { type: 'string', maxLength: 500, writeOnly: true, description: 'Usuário da chave; não pode ter ":"' },
+                        api_key:  { type: 'string', maxLength: 500, writeOnly: true }
+                    }}}}},
+                    responses: {
+                        200: { description: 'Credencial gravada', content: { 'application/json': { schema: { $ref: '#/components/schemas/TenantCredential' } } } },
+                        400: { description: 'Campo ausente ou inválido', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+                        403: { description: 'Apenas ADMIN', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+                        404: { description: 'Provedor ou ambiente desconhecido', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+                        503: { description: 'Servidor sem CREDENTIALS_KEY', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
+                    }
+                },
+                delete: {
+                    tags: ['Hotel (Configuração)'],
+                    summary: 'Apaga a credencial do hotel (ADMIN)',
+                    responses: {
+                        204: { description: 'Credencial apagada' },
+                        403: { description: 'Apenas ADMIN', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+                        404: { description: 'Credencial não configurada, ou provedor ou ambiente desconhecido', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
                     }
                 }
             },
