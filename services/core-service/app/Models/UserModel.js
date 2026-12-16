@@ -30,6 +30,11 @@ const UserModel = sequelize.define(
             type: DataTypes.TEXT,
             allowNull: false,
             defaultValue: 'RECEPTIONIST'
+        },
+        // Só dígitos. A FNRH Digital exige o CPF de quem faz o registro (RF-059).
+        cpf: {
+            type: DataTypes.TEXT,
+            allowNull: true
         }
     },
     {

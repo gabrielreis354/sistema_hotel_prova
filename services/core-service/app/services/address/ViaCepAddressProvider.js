@@ -40,6 +40,8 @@ export default class ViaCepAddressProvider extends AddressProvider {
             neighborhood: data.bairro,
             city: data.localidade,
             state: data.uf,
+            // A FNRH Digital identifica o município por este código (RF-059).
+            city_ibge_code: data.ibge || null,
             complement: data.complemento || null
         };
     }
