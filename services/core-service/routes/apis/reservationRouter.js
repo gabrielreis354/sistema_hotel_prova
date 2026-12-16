@@ -2,6 +2,7 @@ import { Router } from 'express';
 import authMiddleware from '../../middlewares/auth.middleware.js';
 import tenantMiddleware from '../../middlewares/tenant.middleware.js';
 import { requireRole } from '../../middlewares/role.middleware.js';
+import notFoundUnlessUuid from '../../app/utils/notFoundUnlessUuid.js';
 
 import ListReservationController from '../../app/Controllers/ReservationApi/ListReservationController.js';
 import GetReservationController from '../../app/Controllers/ReservationApi/GetReservationController.js';
@@ -23,6 +24,14 @@ export default (() => {
     const router = Router();
 
     router.use(authMiddleware, tenantMiddleware);
+
+    // :id que não é UUID chegava ao Postgres como cast inválido e virava 500 nas transições
+    // (check-in, check-out, cancelamento) e nas demais rotas de uma reserva. Para o cliente, um id
+    // que não existe é 404 — o mesmo corpo que os controllers já devolvem. Vale para todas as
+    // rotas com :id deste router. O :roomId ganha a mesma guarda (o controller o põe direto no
+    // WHERE); o :consumptionId já é validado no DeleteConsumptionController.
+    router.param('id', notFoundUnlessUuid('Reserva não encontrada'));
+    router.param('roomId', notFoundUnlessUuid('Quarto não vinculado a esta reserva'));
 
     router.get('/', ListReservationController);
     router.get('/:id', GetReservationController);

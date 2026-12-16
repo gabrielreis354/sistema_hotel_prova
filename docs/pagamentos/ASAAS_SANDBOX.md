@@ -105,6 +105,11 @@ ASAAS_WEBHOOK_TOKEN=<string forte que VOCÊ inventa>
 > `docker compose config | grep ASAAS_API_KEY`: a chave deve aparecer como `$$aact_hmlg_...`
 > (o `$$` é o `$` escapado, e o backend recebe um `$` só).
 
+> **`PIX_PROVIDER` só aceita `fake`, `mercadopago` ou `asaas`** (espaço e maiúscula são
+> ignorados). Desde 11/11, outro valor impede o backend de subir: o container fica em
+> `Restarting` e `docker compose logs backend` mostra `PIX_PROVIDER desconhecido`. Antes, um
+> erro de digitação caía calado no simulado.
+
 Depois, `docker compose up -d --build backend` aplica a troca. O backend publica a porta
 `BACKEND_HOST_PORT` (padrão 3000) em `127.0.0.1`, então o túnel da seção 5 funciona igual:
 `ngrok http 3000`, ou a porta que estiver no `BACKEND_HOST_PORT`.
@@ -192,8 +197,16 @@ Eles provam que o sistema chama as rotas/campos da documentação e reage certo 
   o `cus_...` do hóspede entre reservas.
 - **Cobrança órfã**: se o Asaas criar a cobrança e a gravação da reserva falhar, o id `pay_...`
   vai para o log para conciliação manual.
-- **Webhook de cobrança desconhecida responde 404**: o Asaas reenvia e, após 15 falhas
-  seguidas, pausa a fila. Não use a mesma conta sandbox para cobranças de outros sistemas.
-- **Validade do QR**: o sistema grava a `expirationDate` do Asaas. Não existe job que expire a
-  reserva `PENDING` por falta de pagamento.
-- **PIX pago para reserva cancelada** só gera log de aviso (herdado do controller atual).
+- **Webhook de cobrança desconhecida responde 200 `ignored`**, com o id no log para
+  conciliação. Um 4xx faria o Asaas reenviar e, após 15 falhas seguidas, pausar a fila da conta.
+  Mesmo assim, não use a mesma conta sandbox para cobranças de outros sistemas.
+- **Validade do QR**: o prazo gravado e mostrado ao hóspede é o `expiresInMinutes` do contrato
+  (30 min), ou a `expirationDate` do Asaas se ela vier antes. O QR em si continua pagável no Asaas
+  até ser removido. Não existe job que expire a reserva `PENDING` por falta de pagamento. Se um
+  job assim for criado, ele precisa chamar `cancelCharge` antes de marcar `EXPIRED`: o webhook
+  trata `EXPIRED` como final e ignoraria, sem log, um pagamento feito depois.
+- **Cancelar a reserva cancela a cobrança no Asaas** (`DELETE /payments/{id}`, desde 11/11), e o
+  sinal vira `FAILED`. Se o Asaas estiver fora do ar, o sinal fica `PENDING` com o id no log;
+  cancelar de novo (resposta 422 "Reserva já cancelada") tenta outra vez.
+- **PIX pago para reserva cancelada** (pago antes do cancelamento chegar ao Asaas) só gera log de
+  aviso: o hotel devolve o valor.

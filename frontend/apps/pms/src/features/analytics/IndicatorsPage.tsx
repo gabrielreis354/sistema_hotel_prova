@@ -1,8 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Button, ErrorState, Field, Input } from '@hotel/ui';
+import { Button, ErrorState, Field, Input, PageHeader } from '@hotel/ui';
 import { decimalToCents, formatBRL, formatDateBR, todayISO } from '@hotel/domain';
 import type { Period } from './analyticsApi.js';
-import { defaultPeriod, fillMonths, monthLabel, monthlyWindow, periodError, SEASONALITY_WINDOWS } from './period.js';
+import { defaultPeriod, fillMonths, fillSeasonality, monthLabel, noSeasonReservations, monthlyWindow, periodError, SEASONALITY_WINDOWS } from './period.js';
 import { buildKpis } from './kpis.js';
 import { methodLabel, toShares } from './shares.js';
 import {
@@ -62,24 +62,30 @@ export function IndicatorsPage() {
     if (!draftError) setPeriod(draft);
   }
 
-  const byMonth = (revenueByMonth.data?.realized?.by_month ?? []).map((m) => ({ month: m.month ?? '', total: m.total ?? 0 }));
+  // Em centavos já aqui: o total chega como string DECIMAL e a altura da barra precisa de número.
+  const byMonth = (revenueByMonth.data?.realized?.by_month ?? []).map((m) => ({
+    month: m.month ?? '',
+    total: decimalToCents(m.total ?? '0'),
+  }));
   const monthBars = fillMonths(monthWindow, byMonth).map((m) => ({
     key: m.month,
     label: monthLabel(m.month),
     value: m.total,
-    display: formatBRL(decimalToCents(m.total)),
+    display: formatBRL(m.total),
   }));
 
-  const seasonBars = (seasonality.data ?? []).map((m) => ({
-    key: m.month ?? '',
-    label: monthLabel(m.month ?? ''),
-    value: m.reservations ?? 0,
-    display: `${m.reservations ?? 0} reservas`,
-    detail: `${nights.format(m.avg_nights ?? 0)} noites em média`,
+  // Todos os meses da janela do backend, com o mês sem reserva em zero (achado 3 da revisão de 15/11).
+  const seasonMonths = fillSeasonality(today, months, seasonality.data ?? []);
+  const seasonBars = seasonMonths.map((m) => ({
+    key: m.month,
+    label: monthLabel(m.month),
+    value: m.reservations,
+    display: `${m.reservations} ${m.reservations === 1 ? 'reserva' : 'reservas'}`,
+    detail: m.reservations === 0 || m.avg_nights === null ? '—' : `${nights.format(m.avg_nights)} noites em média`,
   }));
 
   const categoryItems = (byCategory.data ?? []).map((c) => ({
-    key: c.category ?? '',
+    key: c.category_id ?? 'sem-categoria',
     label: c.category ?? 'Sem categoria',
     count: c.reservations ?? 0,
     value: c.revenue ?? 0,
@@ -110,10 +116,7 @@ export function IndicatorsPage() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-xl font-semibold">Indicadores</h1>
-        <p className="text-sm text-gray-500">Hoje, {formatDateBR(today)}</p>
-      </header>
+      <PageHeader title="Indicadores" context={`Hoje, ${formatDateBR(today)}`} />
 
       <section aria-label="Números do dia" className="space-y-3">
         <KpiCards kpis={kpis} busy={occupancy.isLoading || revenueToday.isLoading} />
@@ -147,7 +150,7 @@ export function IndicatorsPage() {
             isLoading={seasonality.isLoading}
             error={seasonality.error}
             onRetry={() => seasonality.refetch()}
-            isEmpty={seasonBars.length === 0}
+            isEmpty={noSeasonReservations(seasonMonths)}
             emptyText="Nenhuma reserva nesses meses."
           >
             <BarChart title="Reservas por mês de check-in" valueHeader="Reservas" detailHeader="Noites em média" bars={seasonBars} />

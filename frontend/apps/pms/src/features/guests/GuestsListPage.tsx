@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Button, Card, EmptyState, Input, Spinner } from '@hotel/ui';
+import { useNavigate } from 'react-router-dom';
+import { Button, Card, EmptyState, ErrorState, Input, PageHeader, Spinner } from '@hotel/ui';
 import { useGuests } from './queries.js';
 import { filterGuests } from './guestFilter.js';
+import { GuestRow } from './GuestRow.js';
 
 export function GuestsListPage() {
   const navigate = useNavigate();
@@ -13,29 +14,26 @@ export function GuestsListPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Hóspedes</h1>
-        <Button size="compact" onClick={() => navigate('/hospedes/novo')}>
-          Novo hóspede
-        </Button>
-      </div>
+      <PageHeader
+        title="Hóspedes"
+        context={data && data.length > 0 ? `${data.length} ${data.length === 1 ? 'hóspede' : 'hóspedes'}` : undefined}
+        action={<Button onClick={() => navigate('/hospedes/novo')}>Novo hóspede</Button>}
+      />
 
       {isLoading && <Spinner />}
 
-      {isError && (
-        <Card className="p-4 text-sm text-status-maintenance">
-          Não foi possível carregar os hóspedes.{' '}
-          <button className="underline" onClick={() => refetch()}>
-            Tentar de novo
-          </button>
-        </Card>
-      )}
+      {isError && <ErrorState message="Não foi possível carregar os hóspedes." onRetry={() => refetch()} />}
 
       {data && data.length === 0 && (
         <EmptyState
           title="Nenhum hóspede cadastrado"
           description="Cadastre o primeiro hóspede para começar a criar reservas."
-          action={<Button onClick={() => navigate('/hospedes/novo')}>Cadastrar hóspede</Button>}
+          // Secundária: o "Novo hóspede" do cabeçalho já é a ação principal da tela (CA-08.e).
+          action={
+            <Button variant="secondary" onClick={() => navigate('/hospedes/novo')}>
+              Cadastrar hóspede
+            </Button>
+          }
         />
       )}
 
@@ -64,16 +62,7 @@ export function GuestsListPage() {
                 </thead>
                 <tbody>
                   {filtered.map((g) => (
-                    <tr key={g.id} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
-                      <td className="px-4 py-2">
-                        <Link to={`/hospedes/${g.id}`} className="font-medium text-brand hover:underline">
-                          {g.full_name}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-2 tabular-nums text-gray-600">{g.cpf || '—'}</td>
-                      <td className="hidden px-4 py-2 text-gray-600 sm:table-cell">{g.phone || '—'}</td>
-                      <td className="hidden px-4 py-2 text-gray-600 sm:table-cell">{g.email || '—'}</td>
-                    </tr>
+                    <GuestRow key={g.id} guest={g} onOpen={navigate} />
                   ))}
                 </tbody>
               </table>
