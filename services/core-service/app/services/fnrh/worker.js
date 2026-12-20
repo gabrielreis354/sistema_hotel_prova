@@ -33,6 +33,13 @@ import { blockTenant } from './queue.js';
  */
 const BLOCKING_FORBIDDEN_USERS = 2;
 
+class LeaseLostError extends Error {
+    constructor() {
+        super('posse da ficha perto de vencer');
+        this.name = 'LeaseLostError';
+    }
+}
+
 export function createFnrhWorker({
     environment,
     baseUrl,
@@ -50,8 +57,12 @@ export function createFnrhWorker({
 
     const retryDelay = (attempts) => Math.min(retryBaseMs * 2 ** Math.max(0, attempts - 1), retryMaxMs);
 
-    /** Marca até `batchSize` fichas vencidas como deste worker. Devolve `{ id, tenant_id, attempts, lease_until }`. */
-    async function claim() {
+    /**
+     * Marca `limit` fichas vencidas como deste worker. Devolve `{ id, tenant_id, attempts, lease_until }`.
+     * A rodada pega uma por vez: a posse de uma ficha não corre enquanto o worker envia as outras
+     * do lote (🔴-1 do qa-redteam de 20/12).
+     */
+    async function claim(limit = 1) {
         const transaction = await sequelize.transaction();
         try {
             const rows = await sequelize.query(`
@@ -69,7 +80,7 @@ export function createFnrhWorker({
                        attempts = s.attempts + 1
                   FROM due WHERE s.id = due.id
                 RETURNING s.id, s.tenant_id, s.attempts, s.lease_until`, {
-                replacements: { environment, limit: batchSize, leaseSeconds: leaseMs / 1000 },
+                replacements: { environment, limit, leaseSeconds: leaseMs / 1000 },
                 type: QueryTypes.SELECT,
                 transaction,
             });
@@ -95,7 +106,7 @@ export function createFnrhWorker({
                 return false;
             }
             if (stayChanges) {
-                await FnrhStayModel.update(stayChanges.values, { where: { id: stayChanges.id }, transaction });
+                await FnrhStayModel.update(stayChanges.values, { where: { id: stayChanges.id, tenant_id: claimed.tenant_id }, transaction });
             }
             await transaction.commit();
             return true;
@@ -116,6 +127,15 @@ export function createFnrhWorker({
             UserModel.findOne(where(submission.requester_user_id)),
         ]);
         return { submission, stay, reservation, guest, requester };
+    }
+
+    /**
+     * Antes de toda escrita no MTur: sobra posse para a chamada inteira? Sem isso, um worker lento
+     * enviaria uma ficha que outro já pegou (🔴-1 do qa-redteam de 20/12). Sem posse, solta a ficha
+     * sem enviar; quem pegar depois consulta o MTur antes, porque `attempts` já passou de 1.
+     */
+    function assertLease(claimed) {
+        if (Date.now() + timeoutMs >= new Date(claimed.lease_until).getTime()) throw new LeaseLostError();
     }
 
     async function credentialFor(tenantId) {
@@ -157,37 +177,42 @@ export function createFnrhWorker({
             }
         } else {
             const body = buildRegistration({ stay, reservation, guest, checkedInAt: submission.checked_in_at });
+            assertLease(claimed);
             const result = await client.registerStay(body, onlyDigits(requester.cpf));
             mturReservationId = result.reservationId;
             recorded = { guestId: result.guestIds[0] };
         }
 
-        const now = new Date();
         return finish(claimed, {
             status: 'SENT',
             mtur_guest_id: recorded.guestId,
-            sent_at: now,
+            sent_at: new Date(),
             attempts: 0,
             error_code: null,
             error_message: null,
-            // Saiu antes de a ficha ser aceita: a saída vai logo depois (SPEC-12 §5.4, "Ordem").
-            next_attempt_at: submission.checked_out_at ? now : null,
+            // Saiu antes de a ficha ser aceita: a saída vai logo depois (SPEC-12 §5.4, "Ordem"). Decidido
+            // no banco, na gravação: o check-out pode ter chegado durante a chamada (🔴-2 do qa-redteam).
+            next_attempt_at: sequelize.literal('CASE WHEN checked_out_at IS NOT NULL THEN now() ELSE NULL END'),
         }, { id: stay.id, values: { mtur_reservation_id: mturReservationId } });
     }
 
     async function checkOut(claimed, { submission, stay }, client) {
+        const completed = () => finish(claimed, { status: 'COMPLETED', completed_at: new Date(), error_code: null, error_message: null, next_attempt_at: null });
         if (claimed.attempts > 1) {
             const recorded = (await client.listReservationGuests(stay.mtur_reservation_id))
                 .find((g) => g.guestId === submission.mtur_guest_id);
-            if (recorded?.situation === 'CHECKOUT_REALIZADO') {
-                return finish(claimed, { status: 'COMPLETED', completed_at: new Date(), error_code: null, error_message: null, next_attempt_at: null });
-            }
+            if (recorded?.situation === 'CHECKOUT_REALIZADO') return completed();
         }
+        assertLease(claimed);
         await client.checkoutGuest(submission.mtur_guest_id, submission.checked_out_at);
-        return finish(claimed, { status: 'COMPLETED', completed_at: new Date(), error_code: null, error_message: null, next_attempt_at: null });
+        return completed();
     }
 
     async function handleFailure(claimed, submission, error) {
+        if (error instanceof LeaseLostError) {
+            logger.warn(`FNRH: ficha ${claimed.id} solta sem envio: a posse venceria durante a chamada.`);
+            return false;
+        }
         if (!(error instanceof FnrhError)) {
             logger.error(`FNRH: ficha ${claimed.id} falhou por erro interno; nova tentativa.`, safeError(error));
             return finish(claimed, { error_code: 'INTERNAL_ERROR', next_attempt_at: new Date(Date.now() + retryDelay(claimed.attempts)) });
@@ -236,10 +261,13 @@ export function createFnrhWorker({
         }
     }
 
-    /** Uma rodada: pega um lote e envia ficha por ficha. Devolve quantas foram pegas. */
+    /** Uma rodada: até `batchSize` fichas, cada uma com a própria posse. Devolve quantas foram pegas. */
     async function runOnce() {
-        const claimed = await claim();
-        for (const row of claimed) {
+        let count = 0;
+        while (count < batchSize) {
+            const [row] = await claim(1);
+            if (!row) break;
+            count += 1;
             try {
                 await processClaimed(row);
             } catch (error) {
@@ -247,7 +275,7 @@ export function createFnrhWorker({
                 logger.error(`FNRH: ficha ${row.id} sem resultado gravado.`, safeError(error));
             }
         }
-        return claimed.length;
+        return count;
     }
 
     async function start() {

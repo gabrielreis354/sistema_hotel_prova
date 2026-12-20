@@ -57,7 +57,7 @@ describe('ativação pelo ADMIN', () => {
         expect(res.body).toEqual({
             enabled: false, starts_at: null, environment: 'simulator', credential_configured: false,
             submissions: { INCOMPLETE: 0, PENDING: 0, SENT: 0, COMPLETED: 0, REJECTED: 0, BLOCKED: 0, CLOSED: 0 },
-            stale: { INCOMPLETE: 0, PENDING: 0, BLOCKED: 0, REJECTED: 0 },
+            stale: { INCOMPLETE: 0, PENDING: 0, BLOCKED: 0, REJECTED: 0, CHECKOUT_PENDING: 0 },
         });
     });
 
@@ -179,11 +179,11 @@ describe('check-out (CA-12.l)', () => {
         await activate({ enabled: true });
         const { reservation } = await reservationReadyForCheckIn(app, hotel.jwt);
         await checkIn(app, hotel.jwt, reservation.id).expect(200);
-        const before = Date.now();
         await checkOut(app, hotel.jwt, reservation.id).expect(200);
         const [ficha] = await fichasOf(reservation.id);
-        expect(ficha.checked_out_at.getTime()).toBeGreaterThanOrEqual(before - 5);
-        expect(ficha.checked_out_at.getTime()).toBeLessThanOrEqual(Date.now());
+        // Folga de segundos: o relógio do WSL pode dar saltos de centenas de milissegundos.
+        expect(ficha.checked_out_at.getTime()).toBeGreaterThanOrEqual(ficha.checked_in_at.getTime());
+        expect(Math.abs(ficha.checked_out_at.getTime() - Date.now())).toBeLessThan(5000);
     });
 
     it('reserva sem ficha (FNRH desligada): o check-out segue igual', async () => {

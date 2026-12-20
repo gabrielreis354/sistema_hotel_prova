@@ -1,4 +1,5 @@
 import { FNRH_ERROR_KINDS, FnrhError, classifyStatus, unexpectedResponse } from './errors.js';
+import { onlyDigits } from '../../utils/onlyDigits.js';
 
 /**
  * Cliente HTTP único da API v2 da FNRH Digital (SPEC-12 §5.1). O mesmo código fala com o
@@ -81,7 +82,8 @@ export function createFnrhClient({ baseUrl, credential, timeoutMs = DEFAULT_TIME
             const result = await call('hospedesDaReserva', 'GET', `/reservas/${encodeURIComponent(reservationId)}/hospedes`);
             return (result?.dados ?? []).map((item) => ({
                 guestId: item?.hospede?.hospede_id,
-                documentNumber: item?.pessoa?.numero,
+                // Só dígitos: o MTur pode devolver o CPF formatado, e a busca compara com o cadastro.
+                documentNumber: onlyDigits(item?.pessoa?.numero),
                 situation: item?.hospede?.situacao_hospede_id,
             }));
         },

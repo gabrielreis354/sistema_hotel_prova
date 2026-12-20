@@ -241,18 +241,21 @@ describe('credencial (CA-12.j)', () => {
 
 describe('falhas de uma ficha', () => {
     it('400 recusa com o motivo do MTur; 500 tenta de novo mais tarde; as outras seguem', async () => {
-        const rejected = (await queued(hotelA)).submission;
-        const transient = (await queued(hotelA)).submission;
-        const fine = (await queued(hotelA)).submission;
+        const fichas = [];
+        for (let i = 0; i < 3; i += 1) fichas.push((await queued(hotelA)).submission);
         sim.failNext('registrar', { status: 400 });
         sim.failNext('registrar', { status: 500 });
-        await newWorker().runOnce();
+        // Espera de 1 minuto: com a de 50 ms dos outros testes, a ficha vencia de novo na mesma rodada.
+        const before = Date.now();
+        await newWorker({ retryBaseMs: 60_000 }).runOnce();
 
-        expect(await reload(rejected)).toMatchObject({ status: 'REJECTED', error_code: 'HTTP_400', error_message: 'falha simulada 400', next_attempt_at: null });
-        const retry = await reload(transient);
-        expect(retry).toMatchObject({ status: 'PENDING', error_code: 'HTTP_500', attempts: 1 });
-        expect(retry.next_attempt_at.getTime()).toBeGreaterThan(Date.now());
-        expect((await reload(fine)).status).toBe('SENT');
+        // A ordem em que o worker pega as três não importa: o resultado é um de cada.
+        const rows = await Promise.all(fichas.map(reload));
+        const by = (status) => rows.filter((r) => r.status === status);
+        expect(by('REJECTED')).toEqual([expect.objectContaining({ error_code: 'HTTP_400', error_message: 'falha simulada 400', next_attempt_at: null })]);
+        expect(by('PENDING')).toEqual([expect.objectContaining({ error_code: 'HTTP_500', attempts: 1 })]);
+        expect(by('PENDING')[0].next_attempt_at.getTime()).toBeGreaterThan(before + 30_000);
+        expect(by('SENT')).toHaveLength(1);
     });
 
     it('a espera cresce a cada falha, até o teto', async () => {
@@ -320,9 +323,87 @@ describe('ambiente e aviso (CA-12.al e CA-12.ap)', () => {
         expect((await countStaleSubmissions({ tenantId: hotel.tenantId })).PENDING).toBe(0);
         await sequelize.query("UPDATE fnrh_submissions SET created_at = now() - interval '25 hours' WHERE id = :id", { replacements: { id: submission.id } });
 
-        expect(await countStaleSubmissions({ tenantId: hotel.tenantId })).toEqual({ INCOMPLETE: 0, PENDING: 1, BLOCKED: 0, REJECTED: 0 });
+        expect(await countStaleSubmissions({ tenantId: hotel.tenantId })).toEqual({ INCOMPLETE: 0, PENDING: 1, BLOCKED: 0, REJECTED: 0, CHECKOUT_PENDING: 0 });
+        expect((await countStaleSubmissions({ tenantId: hotel.tenantId, environment: 'homologation' })).PENDING).toBe(0);
         expect((await countStaleSubmissions({ tenantId: hotelB.tenantId })).PENDING).toBe(0);
         const metric = await registry.getSingleMetricAsString('fnrh_submissions_stale');
         expect(metric).toMatch(/fnrh_submissions_stale\{status="PENDING",service="core-service"\} [1-9]/);
+    });
+});
+
+// Regressões do qa-redteam de 20/12.
+describe('regressões do qa-redteam', () => {
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    it('🔴-1: MTur lento e dois workers com lote: nenhuma ficha é registrada duas vezes', async () => {
+        const a = await queued(hotelA);
+        const b = await queued(hotelA);
+        const slowFactory = (options) => {
+            const client = createFnrhClient(options);
+            return { ...client, async registerStay(body, cpf) { await sleep(700); return client.registerStay(body, cpf); } };
+        };
+        const slow = newWorker({ timeoutMs: 200, leaseMs: 1000, batchSize: 2, clientFactory: slowFactory });
+        const fast = newWorker({ timeoutMs: 200, leaseMs: 1000, batchSize: 2 });
+        const running = slow.runOnce();
+        await sleep(1100);
+        await fast.runOnce();
+        await running;
+        const numbers = registrations().map((r) => JSON.parse(r.body).reserva.numero_reserva);
+        expect(new Set(numbers).size).toBe(numbers.length);
+        for (const { submission } of [a, b]) expect((await reload(submission)).status).toBe('SENT');
+    });
+
+    it('🔴-1: sem posse para a chamada inteira, o worker solta a ficha sem enviar', async () => {
+        const { submission } = await queued(hotelA);
+        await newWorker({ timeoutMs: 500, leaseMs: 300 }).runOnce();
+        expect(registrations()).toHaveLength(0);
+        const row = await reload(submission);
+        expect(row.status).toBe('PENDING');
+        expect(row.attempts).toBe(1); // a próxima consulta o MTur antes de enviar
+    });
+
+    it('🔴-2: check-out durante o registro: a saída entra na fila e sai', async () => {
+        const { reservation, submission } = await queued(hotelA);
+        const checkoutDuringCall = (options) => {
+            const client = createFnrhClient(options);
+            return { ...client, async registerStay(body, cpf) {
+                await markCheckOut(reservation, { tenantId: hotelA.tenantId, at: new Date() });
+                return client.registerStay(body, cpf);
+            } };
+        };
+        // A gravação do SENT já reagenda a saída, e a mesma rodada a envia.
+        await newWorker({ clientFactory: checkoutDuringCall }).runOnce();
+        expect((await reload(submission)).status).toBe('COMPLETED');
+        expect(sim.requests.map((r) => r.route)).toEqual(['registrar', 'checkoutHospede']);
+    });
+
+    it('🟡-3: hotel suspenso: check-in novo nasce suspenso, sem ir ao MTur, e volta com a credencial nova', async () => {
+        const hotel = await setUpHotel('FNRH Suspenso');
+        const first = (await queued(hotel)).submission;
+        sim.revokeCredential(hotel.credential.username);
+        await newWorker().runOnce();
+        expect((await reload(first)).status).toBe('BLOCKED');
+
+        const before = sim.requests.length;
+        const next = (await queued(hotel, { due: false })).submission;
+        expect(next).toMatchObject({ status: 'BLOCKED', error_code: 'CREDENTIAL_REJECTED', next_attempt_at: null });
+        await newWorker().runOnce();
+        expect(sim.requests.length).toBe(before);
+
+        const renewed = { username: hotel.credential.username, api_key: `nova-${hotel.tenantId}` };
+        seen.push(renewed.api_key);
+        await saveCredential(hotel, renewed);
+        await newWorker().runOnce();
+        expect((await reload(next)).status).toBe('SENT');
+    });
+
+    it('🟡-6: usuário excluído com o JWT ainda válido: a ficha nasce com o CPF dele', async () => {
+        const user = await UserModel.create({
+            tenant_id: hotelA.tenantId, name: 'Saiu', email: `saiu_${Date.now()}@test.com`, password_hash: 'x', role: 'RECEPTIONIST', cpf: validCpf(),
+        });
+        seen.push(user.cpf);
+        await user.destroy();
+        const { submission } = await queued(hotelA, { userId: user.id, due: false });
+        expect(submission).toMatchObject({ status: 'PENDING', requester_user_id: user.id });
     });
 });

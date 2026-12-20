@@ -28,9 +28,11 @@ export async function enqueueCheckIn(reservation, { tenantId, userId, transactio
     const tenant = await TenantModel.findByPk(tenantId, { attributes: ['id', 'fnrh_starts_at'], transaction });
     if (!activatedAt(tenant, at)) return null;
 
+    // paranoid: false — o JWT de um usuário excluído ainda vale até expirar, e o check-in com a FNRH
+    // ligada não pode responder diferente do check-in com ela desligada (🟡-6 do qa-redteam).
     const [guest, requester] = await Promise.all([
-        GuestModel.findOne({ where: { id: reservation.guest_id, tenant_id: tenantId }, attributes: ['id', 'cpf'], transaction }),
-        UserModel.findOne({ where: { id: userId, tenant_id: tenantId }, attributes: ['id', 'cpf'], transaction }),
+        GuestModel.findOne({ where: { id: reservation.guest_id, tenant_id: tenantId }, attributes: ['id', 'cpf'], paranoid: false, transaction }),
+        UserModel.findOne({ where: { id: userId, tenant_id: tenantId }, attributes: ['id', 'cpf'], paranoid: false, transaction }),
     ]);
     if (!guest || !requester) throw new Error('Check-in sem hóspede ou usuário do hotel: a ficha da FNRH não pode nascer');
 
@@ -42,6 +44,18 @@ export async function enqueueCheckIn(reservation, { tenantId, userId, transactio
     }, { transaction });
 
     const missing = missingData({ guest, requester });
+    // Hotel suspenso no ambiente: a ficha nova nasce suspensa e volta com as outras quando a
+    // credencial nova for gravada (🟡-3 do qa-redteam). Sem isto, cada check-in ia ao MTur com a
+    // chave já recusada.
+    const blocked = missing.length ? null : await FnrhSubmissionModel.findOne({
+        where: { tenant_id: tenantId, environment, status: 'BLOCKED' }, attributes: ['error_code'], transaction,
+    });
+    if (blocked) {
+        return FnrhSubmissionModel.create({
+            tenant_id: tenantId, stay_id: stay.id, guest_id: guest.id, requester_user_id: requester.id, environment,
+            status: 'BLOCKED', error_code: blocked.error_code, next_attempt_at: null, checked_in_at: at,
+        }, { transaction });
+    }
     return FnrhSubmissionModel.create({
         tenant_id: tenantId,
         stay_id: stay.id,
@@ -94,34 +108,43 @@ export async function blockTenant({ tenantId, environment, code }) {
 /**
  * Credencial nova gravada (CA-12.j): o que estava suspenso volta à fila na hora. Ficha que o MTur
  * já aceitou volta a SENT, nunca a PENDING, para não registrar a hospedagem de novo.
+ *
+ * As recusadas por 403 voltam junto: o 403 pode ser da chave, e a contagem de "dois usuários"
+ * recomeça do zero com a credencial nova (🟡-3 e 🟡-4 do qa-redteam).
  */
 export async function resumeBlockedTenant({ tenantId, environment }) {
     const [, result] = await sequelize.query(`
         UPDATE fnrh_submissions
            SET status = CASE WHEN mtur_guest_id IS NULL THEN 'PENDING' ELSE 'SENT' END,
                error_code = NULL, error_message = NULL, next_attempt_at = now()
-         WHERE tenant_id = :tenantId AND environment = :environment AND status = 'BLOCKED'`, {
+         WHERE tenant_id = :tenantId AND environment = :environment
+           AND (status = 'BLOCKED' OR (status = 'REJECTED' AND error_code = 'FORBIDDEN'))`, {
         replacements: { tenantId, environment },
     });
     return result.rowCount;
 }
 
 const STALE_STATUSES = ['INCOMPLETE', 'PENDING', 'BLOCKED', 'REJECTED'];
+// Ficha aceita cuja saída não foi aceita há mais de 24 horas (🟡-5 do qa-redteam).
+const CHECKOUT_PENDING = 'CHECKOUT_PENDING';
 
 /**
- * Fichas que ainda não foram aceitas e nasceram há mais de 24 horas (CA-12.ap), por situação.
- * Com `tenantId`, só as do hotel; sem, o total do servidor, para o /metrics.
+ * Fichas paradas há mais de 24 horas (CA-12.ap), por situação: as que nasceram e não foram aceitas,
+ * e as aceitas cuja saída não foi. Só as do ambiente pedido (padrão: o ativo), para a ficha de um
+ * ambiente desligado não aparecer para sempre. Com `tenantId`, só as do hotel.
  */
-export async function countStaleSubmissions({ tenantId = null } = {}) {
+export async function countStaleSubmissions({ tenantId = null, environment = activeFnrhEnvironment() } = {}) {
+    if (!environment) return Object.fromEntries([...STALE_STATUSES, CHECKOUT_PENDING].map((s) => [s, 0]));
     const rows = await sequelize.query(`
-        SELECT status, count(*)::int AS total
+        SELECT CASE WHEN status = 'SENT' THEN :checkoutPending ELSE status END AS status, count(*)::int AS total
           FROM fnrh_submissions
-         WHERE status IN (:statuses)
-           AND created_at < now() - make_interval(secs => :staleSeconds)
+         WHERE environment = :environment
            AND (CAST(:tenantId AS uuid) IS NULL OR tenant_id = CAST(:tenantId AS uuid))
-         GROUP BY status`, {
-        replacements: { statuses: STALE_STATUSES, staleSeconds: FNRH_STALE_AFTER_MS / 1000, tenantId },
+           AND ((status IN (:statuses) AND created_at < now() - make_interval(secs => :staleSeconds))
+             OR (status = 'SENT' AND checked_out_at < now() - make_interval(secs => :staleSeconds)))
+         GROUP BY 1`, {
+        replacements: { statuses: STALE_STATUSES, staleSeconds: FNRH_STALE_AFTER_MS / 1000, tenantId, environment, checkoutPending: CHECKOUT_PENDING },
         type: QueryTypes.SELECT,
     });
-    return Object.fromEntries(STALE_STATUSES.map((status) => [status, rows.find((r) => r.status === status)?.total ?? 0]));
+    return Object.fromEntries([...STALE_STATUSES, CHECKOUT_PENDING].map((status) => [status, rows.find((r) => r.status === status)?.total ?? 0]));
 }

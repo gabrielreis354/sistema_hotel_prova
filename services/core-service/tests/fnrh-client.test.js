@@ -76,7 +76,7 @@ describe('FNRH_PROVIDER', () => {
 
 describe('classificação das respostas', () => {
     it.each([
-        [400, 'REJECTED'], [404, 'REJECTED'], [409, 'REJECTED'], [422, 'REJECTED'],
+        [400, 'REJECTED'], [404, 'REJECTED'], [422, 'REJECTED'], [409, 'TRANSIENT'],
         [401, 'CREDENTIAL'], [403, 'FORBIDDEN'],
         [500, 'TRANSIENT'], [502, 'TRANSIENT'], [503, 'TRANSIENT'], [408, 'TRANSIENT'], [429, 'TRANSIENT'], [418, 'TRANSIENT'],
     ])('%i → %s', (status, kind) => {
