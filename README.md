@@ -476,6 +476,7 @@ kubectl delete pvc postgres-data -n hotel-system
 | ConfigMap | `hotel-config` | Variáveis não sensíveis (host, porta, nome do banco) |
 | Secret | `hotel-secret` | `POSTGRES_PASSWORD`, `PIX_WEBHOOK_SECRET`, `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD`, `MINIO_PRESIGN_USER`/`MINIO_PRESIGN_PASSWORD` `RABBITMQ_DEFAULT_USER`/`RABBITMQ_DEFAULT_PASS`, `RABBITMQ_CORE_USER`/`RABBITMQ_CORE_PASSWORD` e `RABBITMQ_ANALYTICS_USER`/`RABBITMQ_ANALYTICS_PASSWORD` (versionado, valores acadêmicos — ver tabela de variáveis sensíveis) |
 | Secret | `jwt-rsa-keys` | Chave privada/pública RS256 do JWT (ADR-006) — **não versionado**, gerado por ambiente e criado por `scripts/k8s_garantir_secret_jwt.sh` (chamado por `infra_up.sh` e `start.sh up`) |
+| Secret | `hotel-credentials-key` | `CREDENTIALS_KEY`, a chave do cofre de credenciais dos hotéis — **não versionado** e opcional: sem ele, só gravar credencial responde 503. Como criar: comentário em `infra/k8s/backend.yaml` |
 
 Os Pods leem essas variáveis via `envFrom` (ConfigMap), `env.valueFrom.secretKeyRef` (Secret `hotel-secret`) e um volume montado a partir do Secret `jwt-rsa-keys`. Nenhuma credencial está hardcoded nas imagens.
 

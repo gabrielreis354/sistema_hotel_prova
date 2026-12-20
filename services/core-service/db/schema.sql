@@ -25,6 +25,21 @@ CREATE TABLE IF NOT EXISTS tenants (
   status           TEXT NOT NULL DEFAULT 'ACTIVE',
   booking_enabled  BOOLEAN NOT NULL DEFAULT true,
   deposit_percent  INTEGER NOT NULL DEFAULT 30,
+  -- Dados que as obrigações legais pedem (RF-054). Formato validado em app/utils/hotelProfile.js
+  legal_name             TEXT,
+  municipal_registration TEXT,
+  zip_code               TEXT,
+  street                 TEXT,
+  street_number          TEXT,
+  address_complement     TEXT,
+  neighborhood           TEXT,
+  city                   TEXT,
+  state                  TEXT,
+  city_ibge_code         TEXT,
+  cadastur_number        TEXT,
+  cadastur_expires_at    DATE,
+  check_in_time          TEXT,
+  check_out_time         TEXT,
   created_at       TIMESTAMPTZ DEFAULT now(),
   updated_at       TIMESTAMPTZ DEFAULT now(),
   CHECK (status IN ('ACTIVE', 'SUSPENDED')),
@@ -42,6 +57,7 @@ CREATE TABLE IF NOT EXISTS users (
   email         TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   role          TEXT NOT NULL DEFAULT 'RECEPTIONIST',
+  cpf           TEXT,
   deleted_at    TIMESTAMPTZ,
   created_at    TIMESTAMPTZ DEFAULT now(),
   updated_at    TIMESTAMPTZ DEFAULT now(),
@@ -55,6 +71,22 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_tenant_unique
   ON users (email, tenant_id)
   WHERE deleted_at IS NULL;
+
+-- Credenciais de terceiros por hotel (SPEC-12, D-8). `secret` só guarda texto cifrado
+-- (app/utils/credentialCipher.js). Sem deleted_at: credencial removida sai do banco.
+-- Model: app/Models/TenantCredentialModel.js  |  tableName: 'tenant_credentials'
+CREATE TABLE IF NOT EXISTS tenant_credentials (
+  id          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id   UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  provider    TEXT NOT NULL,
+  environment TEXT NOT NULL,
+  secret      TEXT NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS tenant_credentials_slot_unique
+  ON tenant_credentials (tenant_id, provider, environment);
 
 -- =============================================================================
 -- 4) Categorias de quarto
@@ -452,6 +484,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS corporate_clients_cpf_tenant_unique
   ON corporate_clients (cpf, tenant_id)
   WHERE deleted_at IS NULL;
 
+-- Tipos do status B2B. Os Models usam DataTypes.ENUM, e o Sequelize dá ao tipo o nome
+-- enum_<tabela>_<coluna>. Como TEXT, o migrate não convertia o valor padrão e parava no meio.
+-- CREATE TYPE não tem IF NOT EXISTS, daí o bloco.
+DO $$
+BEGIN
+  IF to_regtype('enum_event_quotes_status') IS NULL THEN
+    CREATE TYPE enum_event_quotes_status AS ENUM ('SENT', 'CONFIRMED', 'CANCELLED');
+  END IF;
+  IF to_regtype('enum_contracts_status') IS NULL THEN
+    CREATE TYPE enum_contracts_status AS ENUM ('GENERATED', 'SIGNED', 'CANCELLED');
+  END IF;
+  IF to_regtype('enum_contract_installments_status') IS NULL THEN
+    CREATE TYPE enum_contract_installments_status AS ENUM ('PENDING', 'PAID');
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS event_quotes (
   id                          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   tenant_id                   UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -466,13 +514,12 @@ CREATE TABLE IF NOT EXISTS event_quotes (
   desconto_pct                NUMERIC(5, 2) NOT NULL DEFAULT 0,
   total                       NUMERIC(10, 2) NOT NULL,
   observacoes                 TEXT,
-  status                      TEXT NOT NULL DEFAULT 'SENT',
+  status                      enum_event_quotes_status DEFAULT 'SENT',
   pdf_url                     TEXT,
   deleted_at                  TIMESTAMPTZ,
   created_at                  TIMESTAMPTZ DEFAULT now(),
   updated_at                  TIMESTAMPTZ DEFAULT now(),
-  CHECK (check_out > check_in),
-  CHECK (status IN ('SENT', 'CONFIRMED', 'CANCELLED'))
+  CHECK (check_out > check_in)
 );
 
 CREATE TABLE IF NOT EXISTS quote_services (
@@ -503,13 +550,12 @@ CREATE TABLE IF NOT EXISTS contracts (
   total                NUMERIC(10, 2) NOT NULL,
   testemunha_1         TEXT NOT NULL,
   testemunha_2         TEXT NOT NULL,
-  status               TEXT NOT NULL DEFAULT 'GENERATED',
+  status               enum_contracts_status DEFAULT 'GENERATED',
   pdf_url              TEXT,
   deleted_at           TIMESTAMPTZ,
   created_at           TIMESTAMPTZ DEFAULT now(),
   updated_at           TIMESTAMPTZ DEFAULT now(),
-  CHECK (check_out > check_in),
-  CHECK (status IN ('GENERATED', 'SIGNED', 'CANCELLED'))
+  CHECK (check_out > check_in)
 );
 
 CREATE TABLE IF NOT EXISTS contract_installments (
@@ -519,11 +565,10 @@ CREATE TABLE IF NOT EXISTS contract_installments (
   descricao       TEXT NOT NULL,
   data_vencimento DATE NOT NULL,
   valor           NUMERIC(10, 2) NOT NULL,
-  status          TEXT NOT NULL DEFAULT 'PENDING',
+  status          enum_contract_installments_status DEFAULT 'PENDING',
   paid_at         TIMESTAMPTZ,
   created_at      TIMESTAMPTZ DEFAULT now(),
-  updated_at      TIMESTAMPTZ DEFAULT now(),
-  CHECK (status IN ('PENDING', 'PAID'))
+  updated_at      TIMESTAMPTZ DEFAULT now()
 );
 
 -- =============================================================================
@@ -554,6 +599,7 @@ $$ LANGUAGE plpgsql;
 
 CREATE TRIGGER trg_tenants_updated_at         BEFORE UPDATE ON tenants           FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_users_updated_at           BEFORE UPDATE ON users             FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
+CREATE TRIGGER trg_tenant_credentials_updated BEFORE UPDATE ON tenant_credentials FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_room_categories_updated_at BEFORE UPDATE ON room_categories   FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_rooms_updated_at           BEFORE UPDATE ON rooms             FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_guests_updated_at          BEFORE UPDATE ON guests            FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();

@@ -37,6 +37,15 @@ try {
     process.exit(1);
 }
 
+// Fail-fast do cofre: CREDENTIALS_KEY malformada não sobe. Ausente, sobe: só o cofre fica fora (503).
+const { assertCredentialsKey } = await import('./app/utils/credentialCipher.js');
+try {
+    assertCredentialsKey();
+} catch (error) {
+    console.error(`❌ ${error.message} — servidor não vai subir.`);
+    process.exit(1);
+}
+
 // Inicializa os relacionamentos do Sequelize
 app();
 
