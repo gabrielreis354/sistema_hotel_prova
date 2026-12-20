@@ -19,12 +19,6 @@ module "storage" {
   name   = var.name
 }
 
-module "iam" {
-  source         = "./modules/iam"
-  name           = var.name
-  pdf_bucket_arn = module.storage.bucket_arn
-}
-
 module "compute" {
   source                = "./modules/compute"
   name                  = var.name
@@ -32,7 +26,7 @@ module "compute" {
   instance_type         = var.instance_type
   subnet_id             = module.networking.public_subnet_id
   security_group_id     = module.networking.node_sg_id
-  instance_profile_name = module.iam.instance_profile_name
+  instance_profile_name = var.instance_profile_name
   key_name              = var.key_name
   root_volume_gb        = var.root_volume_gb
   k3s_channel           = var.k3s_channel

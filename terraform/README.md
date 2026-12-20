@@ -20,8 +20,7 @@ terraform/
 │   ├── networking/       # VPC 10.0.0.0/16, subnet pública, 2 privadas de dados, IGW, sg-node, sg-db
 │   ├── compute/          # EC2 t3.small, Elastic IP, IMDSv2, user-data que instala o k3s
 │   ├── database/         # RDS db.t3.micro Single-AZ, force_ssl, sem backup nem snapshot final
-│   ├── storage/          # bucket privado dos PDFs, force_destroy
-│   └── iam/              # instance profile: pull do ECR, leitura e escrita no bucket de PDFs
+│   └── storage/          # bucket privado dos PDFs, force_destroy
 └── environments/dev/     # backend.hcl e terraform.tfvars.example
 ```
 
