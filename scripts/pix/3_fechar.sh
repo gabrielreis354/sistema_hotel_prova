@@ -7,6 +7,7 @@
 set -uo pipefail
 source "$(dirname "$0")/_comum.sh"
 cd "$REPO" || exit 1
+projeto_do_compose || exit 1
 
 fechar_tunel
 

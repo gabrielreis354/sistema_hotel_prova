@@ -4,6 +4,26 @@ import { VALID_ROLES } from '../app/utils/roles.js';
 import { ACCOUNT_TYPES, ACCOUNT_STATUSES, ITEM_REASONS, ITEM_ORIGINS } from '../app/utils/accountEnums.js';
 import { PAYMENT_METHODS, PAYMENT_STATUSES } from '../app/utils/paymentEnums.js';
 import { ROOM_STATUSES } from '../app/utils/roomRules.js';
+import { CREDENTIAL_PROVIDERS } from '../app/services/credentials/providers.js';
+import { CADASTUR_STATUS } from '../app/utils/cadasturStatus.js';
+
+// Dados do hotel (RF-054): mesmos campos na leitura e na escrita de /tenants/me. Vazio apaga.
+const hotelProfileProperties = {
+    legal_name: { type: 'string', nullable: true, example: 'Aurora Hotelaria Ltda', description: 'Nome empresarial' },
+    municipal_registration: { type: 'string', nullable: true, example: '12345-6', description: 'Inscrição municipal' },
+    zip_code: { type: 'string', nullable: true, example: '12940000', description: 'CEP; gravado só com os 8 dígitos' },
+    street: { type: 'string', nullable: true, example: 'Rua das Flores' },
+    street_number: { type: 'string', nullable: true, example: '100' },
+    address_complement: { type: 'string', nullable: true, example: 'Bloco A' },
+    neighborhood: { type: 'string', nullable: true, example: 'Centro' },
+    city: { type: 'string', nullable: true, example: 'Atibaia' },
+    state: { type: 'string', nullable: true, example: 'SP', description: 'Sigla do estado' },
+    city_ibge_code: { type: 'string', nullable: true, example: '3504107', description: 'Código IBGE do município, 7 dígitos. Mudar city ou state sem enviá-lo apaga o código' },
+    cadastur_number: { type: 'string', nullable: true, example: '26.012345.10.0001-1' },
+    cadastur_expires_at: { type: 'string', nullable: true, format: 'date', example: '2027-12-31' },
+    check_in_time: { type: 'string', nullable: true, example: '14:00', description: 'Horário de entrada, HH:MM' },
+    check_out_time: { type: 'string', nullable: true, example: '12:00', description: 'Horário de saída, HH:MM' }
+};
 
 // Datas de exemplo do passo 6 do roteiro (reserva direta pelo Swagger). Fixas, não relativas a
 // "hoje": o openapi.json é versionado e o job de contrato do CI falharia todo dia com data móvel.
@@ -42,13 +62,25 @@ const options = {
                         legal_id:         { type: 'string', nullable: true, example: '12.345.678/0001-90' },
                         status:           { type: 'string', enum: ['ACTIVE', 'SUSPENDED'] },
                         booking_enabled:  { type: 'boolean', example: true, description: 'Liga/desliga a página pública de reservas diretas' },
-                        deposit_percent:  { type: 'integer', example: 30, description: 'Percentual do sinal PIX cobrado na reserva online (0–100)' }
+                        deposit_percent:  { type: 'integer', example: 30, description: 'Percentual do sinal PIX cobrado na reserva online (0–100)' },
+                        ...hotelProfileProperties,
+                        cadastur_status:  { type: 'string', enum: Object.values(CADASTUR_STATUS), description: 'MISSING: falta número ou validade; EXPIRING: vence em até 30 dias' }
                     }
                 },
                 ValidationErrors: {
                     type: 'object',
                     description: 'Formato usado quando mais de um campo pode falhar validação ao mesmo tempo (contraste com Error, que traz uma única mensagem)',
                     properties: { errors: { type: 'array', items: { type: 'string' }, example: ['name obrigatório', 'price_per_night obrigatório'] } }
+                },
+                TenantCredential: {
+                    type: 'object',
+                    required: ['provider', 'environment', 'configured', 'updated_at'],
+                    properties: {
+                        provider:    { type: 'string', enum: Object.keys(CREDENTIAL_PROVIDERS) },
+                        environment: { type: 'string', enum: CREDENTIAL_PROVIDERS.fnrh.environments },
+                        configured:  { type: 'boolean' },
+                        updated_at:  { type: 'string', format: 'date-time', nullable: true }
+                    }
                 },
                 User: {
                     type: 'object',
@@ -57,7 +89,8 @@ const options = {
                         tenant_id: { type: 'string', format: 'uuid' },
                         name:      { type: 'string', example: 'João Silva' },
                         email:     { type: 'string', format: 'email' },
-                        role:      { type: 'string', enum: VALID_ROLES }
+                        role:      { type: 'string', enum: VALID_ROLES },
+                        cpf:       { type: 'string', nullable: true, example: '52998224725', description: 'Só dígitos. Exigido pela FNRH Digital de quem faz o check-in' }
                     }
                 },
                 Product: {
@@ -221,6 +254,7 @@ const options = {
                         neighborhood: { type: 'string', example: 'Bela Vista' },
                         city:         { type: 'string', example: 'São Paulo' },
                         state:        { type: 'string', example: 'SP' },
+                        city_ibge_code: { type: 'string', nullable: true, example: '3550308', description: 'Código IBGE do município' },
                         complement:   { type: 'string', nullable: true, example: 'até 610 - lado par' }
                     }
                 },
@@ -740,21 +774,22 @@ const options = {
                     tags: ['Hotel (Configuração)'],
                     summary: 'Retorna a configuração do próprio hotel',
                     responses: {
-                        200: { description: 'Dados e config do hotel (booking_enabled, deposit_percent)', content: { 'application/json': { schema: { $ref: '#/components/schemas/Tenant' } } } },
+                        200: { description: 'Dados do hotel, configuração e situação do Cadastur', content: { 'application/json': { schema: { $ref: '#/components/schemas/Tenant' } } } },
                         401: { description: 'Sem token', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
                         404: { description: 'Hotel não encontrado', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
                     }
                 },
                 put: {
                     tags: ['Hotel (Configuração)'],
-                    summary: 'Atualiza a config do hotel (ADMIN) — liga/desliga reservas online e ajusta o sinal',
+                    summary: 'Atualiza os dados e a configuração do hotel (ADMIN), só os campos enviados',
                     requestBody: {
                         required: true,
                         content: { 'application/json': { schema: { type: 'object', properties: {
                             name:            { type: 'string', example: 'Hotel Aurora' },
                             legal_id:        { type: 'string', example: '12.345.678/0001-90' },
                             booking_enabled: { type: 'boolean', example: true, description: 'Liga/desliga a página pública de reservas diretas' },
-                            deposit_percent: { type: 'integer', example: 30, description: 'Percentual do sinal PIX cobrado na reserva online (0–100)' }
+                            deposit_percent: { type: 'integer', example: 30, description: 'Percentual do sinal PIX cobrado na reserva online (0–100)' },
+                            ...hotelProfileProperties
                         }}}}
                     },
                     responses: {
@@ -762,6 +797,46 @@ const options = {
                         400: { description: 'Valor inválido', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
                         403: { description: 'Apenas ADMIN', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
                         404: { description: 'Hotel não encontrado', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
+                    }
+                }
+            },
+            '/tenants/me/credentials': {
+                get: {
+                    tags: ['Hotel (Configuração)'],
+                    summary: 'Lista as credenciais de terceiros do hotel, sem o segredo (ADMIN)',
+                    responses: {
+                        200: { description: 'Um item por provedor e ambiente', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/TenantCredential' } } } } },
+                        403: { description: 'Apenas ADMIN', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
+                    }
+                }
+            },
+            '/tenants/me/credentials/{provider}/{environment}': {
+                parameters: [
+                    { in: 'path', name: 'provider', required: true, schema: { type: 'string', enum: Object.keys(CREDENTIAL_PROVIDERS) } },
+                    { in: 'path', name: 'environment', required: true, schema: { type: 'string', enum: CREDENTIAL_PROVIDERS.fnrh.environments } }
+                ],
+                put: {
+                    tags: ['Hotel (Configuração)'],
+                    summary: 'Grava ou substitui a credencial do hotel (ADMIN). É cifrada e nunca volta na API',
+                    requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['username', 'api_key'], properties: {
+                        username: { type: 'string', maxLength: 500, writeOnly: true, description: 'Usuário da chave; não pode ter ":"' },
+                        api_key:  { type: 'string', maxLength: 500, writeOnly: true }
+                    }}}}},
+                    responses: {
+                        200: { description: 'Credencial gravada', content: { 'application/json': { schema: { $ref: '#/components/schemas/TenantCredential' } } } },
+                        400: { description: 'Campo ausente ou inválido', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+                        403: { description: 'Apenas ADMIN', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+                        404: { description: 'Provedor ou ambiente desconhecido', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+                        503: { description: 'Servidor sem CREDENTIALS_KEY', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
+                    }
+                },
+                delete: {
+                    tags: ['Hotel (Configuração)'],
+                    summary: 'Apaga a credencial do hotel (ADMIN)',
+                    responses: {
+                        204: { description: 'Credencial apagada' },
+                        403: { description: 'Apenas ADMIN', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+                        404: { description: 'Credencial não configurada, ou provedor ou ambiente desconhecido', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
                     }
                 }
             },
@@ -774,11 +849,12 @@ const options = {
                     tags: ['Usuários'], summary: 'Cria novo usuário',
                     requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name', 'email', 'password'], properties: {
                         name: { type: 'string', example: 'João Silva' }, email: { type: 'string', format: 'email' },
-                        password: { type: 'string', example: 'senha123' }, role: { type: 'string', enum: VALID_ROLES, description: 'Default: RECEPTIONIST' }
+                        password: { type: 'string', example: 'senha123' }, role: { type: 'string', enum: VALID_ROLES, description: 'Default: RECEPTIONIST' },
+                        cpf: { type: 'string', nullable: true, example: '529.982.247-25', description: 'Opcional; gravado só com dígitos' }
                     }}}}},
                     responses: {
                         201: { description: 'Usuário criado (sem password_hash)', content: { 'application/json': { schema: { $ref: '#/components/schemas/User' } } } },
-                        400: { description: 'Campos obrigatórios ausentes ou role inválido', content: { 'application/json': { schema: { $ref: '#/components/schemas/ValidationErrors' } } } },
+                        400: { description: 'Campos obrigatórios ausentes, role ou CPF inválido', content: { 'application/json': { schema: { $ref: '#/components/schemas/ValidationErrors' } } } },
                         409: { description: 'E-mail já cadastrado neste tenant', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
                     }
                 }
@@ -793,10 +869,15 @@ const options = {
                     }
                 },
                 put: {
-                    tags: ['Usuários'], summary: 'Atualiza usuário',
+                    tags: ['Usuários'], summary: 'Atualiza usuário (só os campos enviados)',
+                    requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: {
+                        name: { type: 'string' }, email: { type: 'string', format: 'email' }, password: { type: 'string' },
+                        role: { type: 'string', enum: VALID_ROLES },
+                        cpf: { type: 'string', nullable: true, example: '529.982.247-25', description: 'Vazio apaga' }
+                    }}}}},
                     responses: {
                         200: { description: 'Atualizado (sem password_hash)', content: { 'application/json': { schema: { $ref: '#/components/schemas/User' } } } },
-                        400: { description: 'role inválido', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+                        400: { description: 'role ou CPF inválido', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
                         404: { description: 'Não encontrado', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
                         409: { description: 'E-mail já cadastrado neste hotel', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
                     }

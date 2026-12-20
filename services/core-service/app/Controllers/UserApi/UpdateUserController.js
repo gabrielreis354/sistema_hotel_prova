@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import UserModel from '../../Models/UserModel.js';
 import { VALID_ROLES } from '../../utils/roles.js';
+import { parseUserCpf } from '../../utils/userCpf.js';
 import uniqueConstraintConflict from '../../utils/uniqueConstraintConflict.js';
 import { logError } from '../../utils/logError.js';
 
@@ -16,6 +17,9 @@ export default async function UpdateUserController(request, response) {
             return response.status(400).json({ error: `role inválido — use um de: ${VALID_ROLES.join(', ')}` });
         }
 
+        const { cpf, error: cpfError } = parseUserCpf(request.body.cpf);
+        if (cpfError) return response.status(400).json({ error: cpfError });
+
         const user = await UserModel.findOne({ where: { id, tenant_id: tenantId } });
         if (!user) return response.status(404).json({ error: 'Usuário não encontrado' });
 
@@ -23,6 +27,8 @@ export default async function UpdateUserController(request, response) {
         if (email)    user.email = email;
         if (role)     user.role = role;
         if (password) user.password_hash = await bcrypt.hash(password, 10);
+
+        if (cpf !== undefined) user.cpf = cpf;
 
         await user.save();
         const { password_hash: _, ...data } = user.toJSON();

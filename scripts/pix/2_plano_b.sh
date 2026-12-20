@@ -6,6 +6,7 @@
 set -uo pipefail
 source "$(dirname "$0")/_comum.sh"
 cd "$REPO" || exit 1
+projeto_do_compose || exit 1
 
 fechar_tunel
 
@@ -15,5 +16,5 @@ esperar_backend || exit 1
 docker compose exec -T backend sh -c 'echo "Backend com PIX_PROVIDER=$PIX_PROVIDER"'
 echo
 echo "Faça uma reserva NOVA no Swagger e, no lugar do painel do Asaas, rode:"
-echo "  docker compose exec backend node scripts/simular_pagamento_pix.js <pix.provider_charge_id> http://localhost:3000"
+echo "  ${COMPOSE_PROJECT_NAME:+COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME }docker compose exec backend node scripts/simular_pagamento_pix.js <pix.provider_charge_id> http://localhost:3000"
 echo "No fim: bash scripts/pix/3_fechar.sh"

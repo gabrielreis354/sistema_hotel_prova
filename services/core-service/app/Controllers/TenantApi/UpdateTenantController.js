@@ -1,11 +1,13 @@
 import TenantModel from '../../Models/TenantModel.js';
+import { parseHotelProfile, presentTenant, reconcileCityCode } from '../../utils/hotelProfile.js';
 import { logError } from '../../utils/logError.js';
 
 /**
  * PUT /tenants/me
  * Atualiza a configuração do próprio hotel (somente ADMIN).
  *
- * Campos editáveis: name, legal_id, booking_enabled, deposit_percent.
+ * Campos editáveis: name, legal_id, booking_enabled, deposit_percent e os dados do hotel
+ * listados em HOTEL_PROFILE_FIELDS (RF-054).
  * NÃO editáveis aqui: subdomain (identidade — quebraria URLs públicas) e
  * status (nível de sistema/billing).
  */
@@ -31,22 +33,20 @@ export default async function UpdateTenantController(request, response) {
             }
         }
 
+        const profile = parseHotelProfile(request.body);
+        if (profile.error) return response.status(400).json({ error: profile.error });
+        const reconciled = reconcileCityCode(tenant, profile.values);
+        if (reconciled.error) return response.status(400).json({ error: reconciled.error });
+
         if (name !== undefined)            tenant.name = name.trim();
         if (legal_id !== undefined)        tenant.legal_id = legal_id;
         if (booking_enabled !== undefined) tenant.booking_enabled = booking_enabled;
         if (deposit_percent !== undefined) tenant.deposit_percent = deposit_percent;
+        tenant.set(reconciled.values);
 
         await tenant.save();
 
-        return response.status(200).json({
-            id: tenant.id,
-            name: tenant.name,
-            subdomain: tenant.subdomain,
-            legal_id: tenant.legal_id,
-            status: tenant.status,
-            booking_enabled: tenant.booking_enabled,
-            deposit_percent: tenant.deposit_percent
-        });
+        return response.status(200).json(presentTenant(tenant));
     } catch (error) {
         logError('UpdateTenantController', error);
         return response.status(500).json({ error: 'Erro interno do servidor' });
