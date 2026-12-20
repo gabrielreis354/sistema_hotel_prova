@@ -4,6 +4,7 @@ import RoomModel from '../../Models/RoomModel.js';
 import ReservationRoomModel from '../../Models/ReservationRoomModel.js';
 import closeReservationAccounts from '../../utils/closeReservationAccounts.js';
 import { logError } from '../../utils/logError.js';
+import { markCheckOut } from '../../services/fnrh/queue.js';
 
 export default async function CheckOutController(request, response) {
     const { id } = request.params;
@@ -51,6 +52,9 @@ export default async function CheckOutController(request, response) {
 
         // O hóspede saiu: as contas da estadia fecham junto (SPEC-04, T-04.3, D-36).
         await closeReservationAccounts(reservation, transaction);
+
+        // A hora real da saída vai à FNRH pelo worker (SPEC-12, CA-12.l). Sem ficha, não faz nada.
+        await markCheckOut(reservation, { tenantId, transaction });
 
         await transaction.commit();
         return response.json(reservation);
