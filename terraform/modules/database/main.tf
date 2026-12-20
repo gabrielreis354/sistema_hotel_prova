@@ -1,9 +1,9 @@
 # RDS PostgreSQL 17 do Documento 05 §3.2: db.t3.micro, Single-AZ, subnet
 # privada, SSL obrigatório, sem backup e sem snapshot final (dados efêmeros,
 # recriados por migrate e seed a cada sessão).
-# Os databases e usuários por serviço (gesway_core, gesway_analytics,
-# gesway_b2b) são criados no passo 4 do ciclo, de dentro do cluster: o
-# Terraform roda fora da VPC e não alcança o RDS.
+# Os databases e usuários por serviço (gesway_core e gesway_analytics; o B2B
+# fica no core-service pela ADR-012) são criados no passo 4 do ciclo, de dentro
+# do cluster: o Terraform roda fora da VPC e não alcança o RDS.
 
 resource "random_password" "master" {
   length  = 32

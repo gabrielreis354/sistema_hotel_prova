@@ -102,8 +102,9 @@ terraform init -backend-config=environments/dev/backend.hcl                     
    `/var/log/gesway-k3s.log`; a última linha é `k3s pronto em ...` ou `DESISTI: ...`.
 3. **kubeconfig:** `eval "$(terraform output -raw kubeconfig_cmd)"` e
    `export KUBECONFIG=~/.kube/gesway-aws.yaml`.
-4. **Bancos por serviço:** criar `gesway_core` e `gesway_analytics` (e `gesway_b2b`,
-   quando o serviço existir), cada um com usuário próprio, a partir de um pod no cluster.
+4. **Bancos por serviço:** criar `gesway_core` e `gesway_analytics`, cada um com usuário
+   próprio, a partir de um pod no cluster. Não há `gesway_b2b`: o domínio B2B fica no
+   `core-service` (ADR-012).
    O Terraform roda fora da VPC e não alcança o RDS. Host e senha mestre:
    `terraform output db_host` e `terraform output -raw db_master_password`.
 5. **Aplicar os manifests** de `infra/k8s/` com as imagens do ECR e os secrets gerados na
