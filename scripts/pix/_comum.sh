@@ -23,6 +23,30 @@ BACKEND_URL="http://localhost:${BACKEND_HOST_PORT:-3000}"
 # O cloudflared do PATH, senão o de ~/.local/bin (onde foi instalado no ensaio de 12/11).
 CLOUDFLARED="${CLOUDFLARED:-$(command -v cloudflared || echo "$HOME/.local/bin/cloudflared")}"
 
+# O projeto do compose que está no ar. Sem COMPOSE_PROJECT_NAME, o `docker compose` usa o nome
+# da pasta, e nos ensaios o compose sobe com outro nome (gesway_ensaio): o `exec` não achava o
+# backend e o `up` subia um segundo backend que batia na porta (ressalva do PR #237). O nome do
+# shell vale; sem ele, sai do contêiner que publica a porta do backend.
+projeto_do_compose() {
+    if [ -n "${COMPOSE_PROJECT_NAME:-}" ]; then
+        echo "Projeto do compose: $COMPOSE_PROJECT_NAME (do shell)"
+        return 0
+    fi
+    local porta="${BACKEND_HOST_PORT:-3000}" linha projeto servico
+    linha=$(docker ps --filter "publish=$porta" \
+        --format '{{.Label "com.docker.compose.project"}} {{.Label "com.docker.compose.service"}}' | head -1)
+    # Nada na porta: segue com o nome padrão, e o teste de saúde dá a mensagem certa.
+    [ -n "$linha" ] || return 0
+    read -r projeto servico <<< "$linha"
+    if [ "$servico" != backend ] || [ -z "$projeto" ]; then
+        echo "   A porta $porta é de outro contêiner (projeto '${projeto:-nenhum}', serviço '${servico:-nenhum}'),"
+        echo "   não do backend de um compose. Libere a porta ou exporte COMPOSE_PROJECT_NAME."
+        return 1
+    fi
+    export COMPOSE_PROJECT_NAME="$projeto"
+    echo "Projeto do compose: $COMPOSE_PROJECT_NAME (do contêiner na porta $porta)"
+}
+
 backend_saudavel() {
     [ "$(curl -s -o /dev/null -w "%{http_code}" "$BACKEND_URL/health" || true)" = 200 ]
 }
