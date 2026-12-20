@@ -8,10 +8,14 @@ vi.mock('../../lib/api.js', () => ({ api }));
 import { ApiError } from '../../lib/http.js';
 import {
   RoomConflictError,
+  PAYMENT_OFFLINE_MESSAGE,
+  PAYMENT_UNKNOWN_MESSAGE,
+  createPayment,
   createReservation,
   listReservations,
   serverMessage,
   transitionReservation,
+  type ReservationTransition,
 } from './reservationsApi.js';
 
 function reply(status: number, body: unknown) {
@@ -110,11 +114,39 @@ describe('createReservation — 409 de corrida', () => {
 });
 
 describe('transitionReservation — 422 da máquina de estados', () => {
-  it('422 explica que outro atendimento mudou a reserva, com o motivo do servidor', async () => {
-    api.PUT.mockResolvedValue(reply(422, { error: "Check-in não permitido no status 'CANCELLED'" }));
+  it('422 explica que outro atendimento mudou a reserva, sem o código interno do status (CA-11.b)', async () => {
+    const cases: [ReservationTransition, string][] = [
+      ['check-in', "Check-in não permitido no status 'CHECKED_IN'"],
+      ['check-out', 'Check-out só possível quando status for CHECKED_IN'],
+      ['cancel', "Cancelamento não permitido no status 'NO_SHOW'"],
+    ];
+    for (const [action, error] of cases) {
+      api.PUT.mockResolvedValue(reply(422, { error }));
+      const err = (await transitionReservation('res1', action).catch((e: unknown) => e)) as Error;
+      expect(err).toMatchObject({ status: 422 });
+      expect(err.message).toMatch(/mudou de situação em outro atendimento/);
+      expect(err.message).not.toMatch(/PENDING|CONFIRMED|CHECKED_IN|CHECKED_OUT|CANCELLED|status/);
+    }
+  });
+
+  it('422 com texto do servidor sem código de status continua com o motivo (🟢3 do qa-redteam de 22/11)', async () => {
+    for (const error of ['Reserva já encerrada', 'Reserva já cancelada', 'Não é possível cancelar uma reserva com hóspede no quarto']) {
+      api.PUT.mockResolvedValue(reply(422, { error }));
+      await expect(transitionReservation('res1', 'cancel')).rejects.toMatchObject({
+        status: 422,
+        message: expect.stringContaining(`(${error})`),
+      });
+    }
+  });
+
+  it('422 da janela de datas mostra a mensagem do servidor, sem culpar outro atendimento (🟡-2 do qa-redteam de 15/11)', async () => {
+    const error = 'Reserva vencida: a saída era 12/09/2026. Cancele a reserva em vez de fazer o check-in';
+    api.PUT.mockResolvedValue(reply(422, { code: 'RESERVATION_EXPIRED', error }));
+    await expect(transitionReservation('res1', 'check-in')).rejects.toMatchObject({ status: 422, message: error });
+
+    api.PUT.mockResolvedValue(reply(422, { code: 'CHECK_IN_TOO_EARLY', error: 'Check-in só a partir de 20/11/2026' }));
     await expect(transitionReservation('res1', 'check-in')).rejects.toMatchObject({
-      status: 422,
-      message: expect.stringMatching(/mudou de situação em outro atendimento \(Check-in não permitido/),
+      message: expect.not.stringMatching(/outro atendimento/),
     });
   });
 
@@ -147,5 +179,66 @@ describe('listReservations', () => {
     expect(api.GET).toHaveBeenCalledWith('/reservations', {
       params: { query: { from: '2026-10-01', to: '2026-10-31', page: 2, limit: 20 } },
     });
+  });
+});
+
+describe('createPayment — registro do pagamento no check-out (M5-b)', () => {
+  const body = { reservation_id: 'res-1', amount: '150.00', method: 'PIX' as const };
+
+  it('201 devolve o pagamento e manda o corpo como veio', async () => {
+    api.POST.mockResolvedValue(reply(201, { id: 'p1', amount: '150.00', status: 'PAID' }));
+    await expect(createPayment(body)).resolves.toMatchObject({ id: 'p1' });
+    expect(api.POST).toHaveBeenCalledWith('/payments', { body });
+  });
+
+  it('404: a reserva sumiu e nada foi registrado', async () => {
+    api.POST.mockResolvedValue(reply(404, { error: 'Reserva não encontrada.' }));
+    const err = await createPayment(body).catch((e: unknown) => e);
+    expect(err).toMatchObject({ status: 404 });
+    expect((err as Error).message).toMatch(/nada foi registrado/i);
+  });
+
+  it('400 e 422 trazem o motivo do servidor', async () => {
+    api.POST.mockResolvedValue(reply(422, { error: 'Conta PAID já está quitada.' }));
+    await expect(createPayment(body)).rejects.toMatchObject({ status: 422, message: 'Conta PAID já está quitada.' });
+  });
+
+  it('502/503/504 sem resposta do backend (gateway): o pagamento pode ter gravado — manda conferir (🟡-2 do qa-redteam)', async () => {
+    for (const status of [502, 503, 504]) {
+      api.POST.mockResolvedValue(reply(status, undefined));
+      await expect(createPayment(body), String(status)).rejects.toMatchObject({ status, message: PAYMENT_UNKNOWN_MESSAGE });
+    }
+  });
+
+  it('503 do próprio backend (consumo em migração, antes de gravar) segue com o motivo dele', async () => {
+    api.POST.mockResolvedValue(reply(503, { error: 'Consumos desta reserva em migração — conta temporariamente indisponível' }));
+    await expect(createPayment(body)).rejects.toMatchObject({ status: 503, message: expect.stringMatching(/migração/) });
+  });
+
+  it('5xx sem corpo cai na mensagem padrão', async () => {
+    api.POST.mockResolvedValue(reply(500, undefined));
+    await expect(createPayment(body)).rejects.toMatchObject({ status: 500 });
+  });
+
+  it('navegador sem rede: nem tenta, e diz que o pagamento NÃO foi registrado', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    try {
+      const err = await createPayment(body).catch((e: unknown) => e);
+      expect(err).toMatchObject({ status: 0, message: PAYMENT_OFFLINE_MESSAGE });
+      expect(PAYMENT_OFFLINE_MESSAGE).toMatch(/não foi registrado/);
+      expect(api.POST).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('sem resposta (rede caiu) não diz que falhou: pede para conferir a conta antes de repetir', async () => {
+    // O pedido pode ter chegado e gravado. Dizer "falhou" leva a recepção a registrar de novo
+    // e cobrar duas vezes (D7).
+    api.POST.mockRejectedValue(new TypeError('Failed to fetch'));
+    const err = await createPayment(body).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 0, message: PAYMENT_UNKNOWN_MESSAGE });
+    expect(PAYMENT_UNKNOWN_MESSAGE).toMatch(/confira a conta/i);
   });
 });

@@ -6,7 +6,9 @@ const button = cva(
   // Base: alvo de toque >= 48px no mobile (comfortable). Foco visível (acessibilidade).
   'inline-flex items-center justify-center rounded-md font-medium transition-colors ' +
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ' +
-    'disabled:pointer-events-none disabled:opacity-50 tabular-nums',
+    // Sem tabular-nums: com a Inter carregada (T-08.1) ele alarga a pontuação ("check‑in"). Número em
+    // coluna usa Money, que já é tabular.
+    'disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
@@ -37,9 +39,19 @@ export interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof button> {}
 
+export type ButtonVariants = VariantProps<typeof button>;
+
+/**
+ * As classes do Button, para quem precisa da mesma cara em outro elemento — o `ButtonLink` do app,
+ * que é `<a>` do roteador (T-08.6). O @hotel/ui não depende de react-router; só entrega as classes.
+ */
+export function buttonClasses(variants: ButtonVariants = {}, className?: string): string {
+  return cn(button(variants), className);
+}
+
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, block, type = 'button', ...props }, ref) => (
-    <button ref={ref} type={type} className={cn(button({ variant, size, block }), className)} {...props} />
+    <button ref={ref} type={type} className={buttonClasses({ variant, size, block }, className)} {...props} />
   ),
 );
 Button.displayName = 'Button';

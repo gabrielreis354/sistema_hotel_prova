@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Card, EmptyState, ErrorState, Spinner } from '@hotel/ui';
 import { RoomForm } from './RoomForm.js';
@@ -10,12 +10,14 @@ import {
   useRoom,
   useUpdateRoom,
 } from './queries.js';
-import { isNotFound, messageOf } from './errorMessages.js';
+import { messageOf } from './errorMessages.js';
+import { mutateOnce } from '../../lib/submitLock.js';
 import { changedRoomFields, keepFirstSnapshot, roomDeleteBlockReason, toRoomInput } from './roomRules.js';
 import type { RoomInput } from './roomsApi.js';
 import { DeleteControl } from './components/DeleteControl.js';
 import { ActionLink } from './components/Actions.js';
-import { FormShell, NotFound } from './components/FormShell.js';
+import { FormShell } from './components/FormShell.js';
+import { LoadError } from '../../components/LoadError.js';
 
 const BACK = { backTo: '/quartos', backLabel: 'Quartos' } as const;
 
@@ -38,6 +40,8 @@ export function RoomNewPage() {
   const categories = useCategories();
   const create = useCreateRoom();
   const [serverError, setServerError] = useState<string | null>(null);
+  // Um envio por vez (SPEC-11, CA-11.a): o 2º clique levava 409 num cadastro que deu certo.
+  const lock = useRef(false);
 
   return (
     <FormShell title="Novo quarto" {...BACK}>
@@ -56,7 +60,7 @@ export function RoomNewPage() {
             cancelTo="/quartos"
             onSubmit={(input) => {
               setServerError(null);
-              create.mutate(input, {
+              mutateOnce(lock, create.mutate, input, {
                 onSuccess: () => navigate('/quartos'),
                 onError: (e) => setServerError(messageOf(e)),
               });
@@ -78,10 +82,10 @@ export function RoomEditPage() {
   const del = useDeleteRoom();
   const [serverError, setServerError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const lock = useRef(false);
 
   const loading = room.isLoading || categories.isLoading;
-  const gone = room.isError && isNotFound(room.error);
-  const failed = !gone && (room.isError || categories.isError);
+  const failed = room.isError || categories.isError;
 
   // Base do diff congelada na primeira carga (keepFirstSnapshot): um refetch com o
   // formulário aberto não pode mudar o "original", senão o diff reenviaria o status velho.
@@ -96,10 +100,12 @@ export function RoomEditPage() {
   return (
     <FormShell title={room.data ? `Quarto ${room.data.number}` : 'Editar quarto'} {...BACK}>
       {loading && <Spinner label="Carregando quarto…" />}
-      {gone && <NotFound title="Quarto não encontrado" backTo="/quartos" backLabel="Voltar para quartos" />}
+      {/* A volta já está no topo do FormShell: o LoadError não repete. */}
       {failed && (
-        <ErrorState
-          message="Não foi possível carregar o quarto. Verifique a conexão e tente de novo."
+        <LoadError
+          error={room.isError ? room.error : null /* só o 404 do quarto é "não encontrado" (redteam da T-08.6, 🟢4) */}
+          notFound="Quarto não encontrado — ele pode ter sido excluído por outra pessoa."
+          failed="Não foi possível carregar o quarto. Verifique a conexão e tente de novo."
           onRetry={() => {
             room.refetch();
             categories.refetch();
@@ -132,7 +138,9 @@ export function RoomEditPage() {
               setServerError(null);
               const changes = changedRoomFields(original, input);
               if (Object.keys(changes).length === 0) return navigate('/quartos');
-              update.mutate(
+              mutateOnce(
+                lock,
+                update.mutate,
                 { changes, number: input.number },
                 {
                   onSuccess: () => navigate('/quartos'),
@@ -150,7 +158,9 @@ export function RoomEditPage() {
             error={deleteError}
             onConfirm={() => {
               setDeleteError(null);
-              del.mutate(id, {
+              // Mesma trava do salvar (🟡2 do qa-redteam de 22/11): o 2º DELETE voltava 404 e
+              // a tela dizia "excluído por outra pessoa" num quarto que o próprio admin apagou.
+              mutateOnce(lock, del.mutate, id, {
                 onSuccess: () => navigate('/quartos'),
                 onError: (e) => setDeleteError(messageOf(e)),
               });

@@ -9,6 +9,11 @@ describe('methodLabel', () => {
     expect(methodLabel('PIX')).toBe('PIX');
   });
 
+  it('o meio antigo CARTAO, de bancos semeados antes de 25/11, aparece como "Cartão", igual à conta da reserva', () => {
+    // Exploratório de 15/11 (m8-seed-painel-hoje): os Indicadores mostravam "CARTAO" cru no passo 7.
+    expect(methodLabel('CARTAO')).toBe('Cartão');
+  });
+
   it('meio desconhecido aparece com o código; ausente tem rótulo próprio', () => {
     expect(methodLabel('BOLETO')).toBe('BOLETO');
     expect(methodLabel(undefined)).toBe('Sem meio informado');
@@ -32,6 +37,15 @@ describe('toShares', () => {
       { key: 'b', label: 'b', count: 1, value: 0.2 },
     ]);
     expect(rows[0]!.share + rows[1]!.share).toBe(1);
+  });
+
+  it('aceita a string DECIMAL do analytics-service (H.3)', () => {
+    const rows = toShares([
+      { key: 'PIX', label: 'PIX', count: 1, value: '500.00' },
+      { key: 'DINHEIRO', label: 'Dinheiro', count: 1, value: '300.00' },
+    ]);
+    expect(rows.map((r) => r.percent)).toEqual(['62,5%', '37,5%']);
+    expect(brl(rows[1]!.amount)).toBe('R$ 300,00');
   });
 
   it('total zero não divide por zero', () => {

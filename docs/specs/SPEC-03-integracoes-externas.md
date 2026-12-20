@@ -2,6 +2,8 @@
 
 **Prioridade:** 🔴 Crítica — critério de aprovação
 **Estado:** 🟡 Em andamento — T-03.1 concluída em 16/09/2026; T-03.2 com cobrança real no *sandbox* do Asaas em 16/10/2026, faltando o *webhook* chamado pelo próprio Asaas
+
+> **Situação em 19/11/2026:** integrações concluídas para o 4º semestre (T-03.1 e T-03.2); a T-03.3 segue 🟡, porque o CA-03.3.a pede o parágrafo da ADR-008 comparando Asaas e Mercado Pago, ainda não escrito. Em 12/11 o próprio Asaas chamou o *webhook* pelo túnel e confirmou a reserva, e o cancelamento removeu a cobrança no sandbox (`docs/historico_sessao/weslley/ensaio_pix_asaas_sandbox_m6_12nov2026.md`, #143). O Mercado Pago tem código, mas não foi validado no sandbox. Falta só o job que expire a cobrança `PENDING` abandonada (5º semestre).
 **Criado em:** 26/08/2026
 **Depende de:** nada — **pode começar imediatamente**
 
@@ -113,8 +115,11 @@ consulta real à API. **Falta** o Asaas chamar o *webhook* por conta própria, c
 `docs/historico_sessao/weslley/integracao_asaas_pix_sandbox_15out2026.md`; guia:
 `docs/pagamentos/ASAAS_SANDBOX.md`.
 
-**Ressalvas 🟡 do qa-redteam do Asaas, abertas** (resolver antes de produção): validade de 1 ano
-da cobrança, `404` no *webhook* que pode pausar a fila do Asaas, e CPF malformado que vira `503`.
+**Ressalvas 🟡 do qa-redteam do Asaas, fechadas:** o `404` no *webhook* virou `200 ignored` (PR #128);
+CPF malformado responde `400` e `PIX_PROVIDER` desconhecido impede a subida (PR #135); cancelar a
+reserva cancela a cobrança no Asaas (`DELETE /payments/{id}`), e o prazo dado ao hóspede é o
+`expiresInMinutes` do contrato (11/11). Fica pendente um job que expire sozinho a cobrança `PENDING`
+de reserva que ninguém cancelou.
 
 **Critérios de aceitação**
 - [x] **CA-03.2.a** — `MercadoPagoPixProvider` e `AsaasPixProvider` implementam o contrato `PixProvider` existente

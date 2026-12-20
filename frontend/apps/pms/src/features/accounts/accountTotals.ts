@@ -1,6 +1,7 @@
 import { decimalToCents, formatBRL, multiplyCents, sumCents, type Cents } from '@hotel/domain';
 import type { AccountBill } from './accountsApi.js';
-import { pendingFor, type QueueEntry } from './queueCore.js';
+import { UNDO_MS, pendingFor, type QueueEntry } from './queueCore.js';
+import { isReceivableType } from './receive.js';
 
 /** O mínimo de um item de conta que a tela precisa (subconjunto de AccountItem). */
 export interface ItemLike {
@@ -54,6 +55,25 @@ export function undoLabel(quantity: number): string {
 }
 
 /**
+ * Segundos inteiros que restam da janela de desfazer, arredondados para cima: logo depois do
+ * toque mostra 5, e o 0 não chega à tela, porque o botão some quando a janela fecha (canUndo).
+ *
+ * Limitado à janela: um `now` anterior ao toque (relógio da tela atrasado) mostrava "65 s" ou
+ * "6 s" (🟡-1 do red team de 15/11). A janela nunca passa de UNDO_MS, a contagem também não.
+ */
+export function undoSecondsLeft(undoUntil: number, now: number): number {
+  return Math.min(UNDO_MS / 1_000, Math.max(0, Math.ceil((undoUntil - now) / 1_000)));
+}
+
+/**
+ * Nome do botão para leitor de tela. Fixo, sem os segundos: não muda a cada tique, e o leitor
+ * não fica repetindo a contagem. O prazo vai por extenso, uma vez.
+ */
+export function undoAccessibleName(quantity: number, description: string): string {
+  return `${undoLabel(quantity)}: ${description}, disponível por ${UNDO_MS / 1_000} segundos após o último toque ou edição`;
+}
+
+/**
  * O saldo em linguagem de balcão: é ele, não o total, que diz o que falta cobrar quando já houve
  * pagamento (P1 do critique de 27/10, 🟡-1 do qa-redteam). Saldo negativo é crédito, sem sinal
  * de menos. Sem saldo na resposta, vazio: a tela não inventa valor.
@@ -70,4 +90,24 @@ export function balanceLine(bill: Partial<AccountBill> | undefined): string {
 export function closedNotice(label: string, bill: Partial<AccountBill> | undefined): string {
   const balance = balanceLine(bill);
   return balance ? `${label} fechada. ${balance}.` : `${label} fechada.`;
+}
+
+/**
+ * Onde receber o saldo de uma conta que acabou de fechar (C-19, D6 do M5-b). Conta com reserva:
+ * a aba Conta da reserva, onde a recepção registra o pagamento — o crédito da reserva cobre as
+ * contas fechadas primeiro (D-45). Mesa, balcão e day-use sem reserva: a própria conta, que
+ * continua recebendo depois de fechada (decisão de 16/11).
+ */
+export function receiveAt(
+  account: { id?: string | null; type?: string | null; reservation_id?: string | null },
+  bill: Partial<AccountBill> | undefined,
+): string | null {
+  if (!bill?.balance || decimalToCents(bill.balance) <= 0) return null;
+  if (account.reservation_id) return `/reservas/${account.reservation_id}?aba=conta`;
+  return account.id && isReceivableType(account.type) ? `/comanda/${account.id}` : null;
+}
+
+/** O texto do link do `receiveAt`: diz para onde ele leva, a reserva (suíte) ou a própria conta (16/11). */
+export function receiveLabel(path: string): string {
+  return path.startsWith('/reservas/') ? 'Receber na reserva' : 'Receber na conta';
 }

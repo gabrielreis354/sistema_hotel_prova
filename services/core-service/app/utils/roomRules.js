@@ -1,3 +1,5 @@
+import { ACTIVE_RESERVATION_STATUSES } from './reservationStatuses.js';
+
 /**
  * Regras de cadastro de quarto (R-2, R-3 e R-6 do qa-redteam de 21/10).
  *
@@ -14,15 +16,18 @@ export const CREATABLE_ROOM_STATUSES = ['AVAILABLE', 'MAINTENANCE'];
 // Transições pela edição manual (PUT /rooms/:id). OCCUPIED e CLEANING só entram e saem
 // pelos endpoints de check-in e check-out — exceto CLEANING → AVAILABLE, que é a limpeza
 // concluída. Liberar à mão um quarto OCCUPIED o devolvia a /rooms/available com hóspede dentro.
+// CLEANING → MAINTENANCE: a camareira acha defeito durante a limpeza (decisão 10 do encontro de
+// 03/11, aprovada pelo Gabriel em 04/11).
 export const MANUAL_ROOM_TRANSITIONS = {
     AVAILABLE:   ['MAINTENANCE'],
     MAINTENANCE: ['AVAILABLE'],
-    CLEANING:    ['AVAILABLE'],
+    CLEANING:    ['AVAILABLE', 'MAINTENANCE'],
     OCCUPIED:    []
 };
 
-// Reserva que ainda segura o quarto: excluir o quarto deixaria a reserva sem onde hospedar.
-export const ROOM_HOLDING_RESERVATION_STATUSES = ['PENDING', 'CONFIRMED', 'CHECKED_IN'];
+// Reserva que ainda segura o quarto: excluir o quarto deixaria a reserva sem onde hospedar. A lista
+// é a mesma do hóspede (reservationStatuses.js).
+export const ROOM_HOLDING_RESERVATION_STATUSES = ACTIVE_RESERVATION_STATUSES;
 
 /**
  * A edição manual pode levar o quarto de `from` para `to`? Reenviar o status atual não é

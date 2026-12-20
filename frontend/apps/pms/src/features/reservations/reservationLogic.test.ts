@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  nextTab,
+  primaryAction,
   buildBillTimeline,
   guestDraftFromTerm,
   maskCpf,
@@ -11,6 +13,7 @@ import {
   reservationActions,
   roomConflictMessage,
   splitLodging,
+  pastCheckInError,
 } from './reservationLogic.js';
 
 const standard = { id: 'r1', number: '101', category: { name: 'Standard', price_per_night: '150.00' } };
@@ -182,6 +185,107 @@ describe('buildBillTimeline — conta em linha do tempo', () => {
     ]);
   });
 
+  // QA de 24/11 (🟡-1): "Caipirinha R$ 66,00" para 3 caipirinhas de R$ 22,00 parecia preço errado.
+  it('consumo com mais de uma unidade diz a quantidade no rótulo; uma unidade fica como antes', () => {
+    const t = buildBillTimeline({
+      ...bill,
+      consumptions: [
+        { id: 'c3', description: 'Caipirinha', quantity: 3, unit_price: 22, amount: 66, consumed_at: '2026-10-22T19:00:00.000Z' },
+        { id: 'c4', description: 'Água', quantity: 1, unit_price: 5.5, amount: 5.5, consumed_at: '2026-10-22T19:05:00.000Z' },
+        { id: 'c5', description: 'Suco', amount: 8, consumed_at: '2026-10-22T19:10:00.000Z' },
+      ],
+      voided_consumptions: [
+        { id: 'x9', description: 'Vinho', quantity: 2, amount: 180, consumed_at: '2026-10-22T20:00:00.000Z', deleted_by: { name: 'Ana' } },
+      ],
+    });
+    const label = (key: string) => t.entries.find((e) => e.key === key)?.label;
+    expect(label('consumption-c3')).toBe('3 × Caipirinha');
+    expect(label('consumption-c4')).toBe('Água');
+    expect(label('consumption-c5')).toBe('Suco'); // resposta sem quantity (versão antiga do servidor)
+    expect(label('voided-consumption-x9')).toBe('2 × Vinho (estornado por Ana)');
+  });
+
+  // CA-05.2.j: consumo estornado aparece para a equipe com quem autorizou, mas nunca pesa na conta.
+  describe('consumo estornado (CA-05.2.j)', () => {
+    const voided = {
+      ...bill,
+      voided_consumptions: [
+        {
+          id: 'x1',
+          description: 'Jantar',
+          amount: 120,
+          consumed_at: '2026-10-22T20:00:00.000Z',
+          deleted_at: '2026-10-23T09:00:00.000Z',
+          deleted_by: { id: 'u-1', name: 'Ana' },
+        },
+        {
+          id: 'x2',
+          description: 'Frigobar',
+          amount: 15,
+          consumed_at: '2026-10-23T10:00:00.000Z',
+          deleted_at: '2026-10-23T11:00:00.000Z',
+          deleted_by: null,
+        },
+      ],
+    };
+
+    it('aparece na data do lançamento, riscado, com quem autorizou', () => {
+      const t = buildBillTimeline(voided);
+      const jantar = t.entries.find((e) => e.key === 'voided-consumption-x1');
+      expect(jantar).toMatchObject({
+        kind: 'consumption',
+        label: 'Jantar (estornado por Ana)',
+        amountCents: 12000,
+        voided: true,
+        notCounted: true,
+        awaiting: false,
+        onReceipt: false,
+      });
+      expect(jantar?.at?.toISOString()).toBe('2026-10-22T20:00:00.000Z');
+      expect(t.entries.map((e) => e.key)).toEqual([
+        'lodging-2026-10-22',
+        'payment-p1',
+        'consumption-c1',
+        'voided-consumption-x1',
+        'lodging-2026-10-23',
+        'voided-consumption-x2',
+        'payment-p2',
+      ]);
+    });
+
+    it('sem registro de quem autorizou, diz isso em vez de inventar um nome', () => {
+      const t = buildBillTimeline(voided);
+      expect(t.entries.find((e) => e.key === 'voided-consumption-x2')?.label).toBe(
+        'Frigobar (estornado, sem registro de quem autorizou)',
+      );
+    });
+
+    it('nome em branco vale como sem registro, e consumo sem descrição vira "Consumo"', () => {
+      const t = buildBillTimeline({
+        ...bill,
+        voided_consumptions: [
+          { id: 'x3', amount: 10, consumed_at: '2026-10-22T21:00:00.000Z', deleted_by: { name: '   ' } },
+        ],
+      });
+      expect(t.entries.find((e) => e.key === 'voided-consumption-x3')?.label).toBe(
+        'Consumo (estornado, sem registro de quem autorizou)',
+      );
+    });
+
+    it('lista vazia, como a API manda sem estorno, não muda nada', () => {
+      expect(buildBillTimeline({ ...bill, voided_consumptions: [] })).toEqual(buildBillTimeline(bill));
+    });
+
+    it('não entra em cobranças, no saldo nem no comprovante', () => {
+      const semEstorno = buildBillTimeline(bill);
+      const t = buildBillTimeline(voided);
+      expect(t.chargesCents).toBe(semEstorno.chargesCents);
+      expect(t.balanceCents).toBe(semEstorno.balanceCents);
+      expect(t.entries.find((e) => e.key === 'voided-consumption-x1')?.balanceCents).toBe(8550);
+      expect(receiptEntries(t).map((e) => e.key)).toEqual(receiptEntries(semEstorno).map((e) => e.key));
+    });
+  });
+
   it('métodos da T-06.13 e status desconhecido nunca saem como enum cru', () => {
     const t = buildBillTimeline({
       ...bill,
@@ -259,5 +363,106 @@ describe('guestDraftFromTerm — o que foi digitado na busca vira o campo do cad
     expect(guestDraftFromTerm('(11) 98888-7777').phone).toBe('(11) 98888-7777');
     expect(guestDraftFromTerm('Maria Souza').full_name).toBe('Maria Souza');
     expect(guestDraftFromTerm('  ')).toEqual({ full_name: '', cpf: '', phone: '', email: '' });
+  });
+});
+
+describe('reservationActions — check-in pela janela de datas (regra de 15/11/2026)', () => {
+  const hoje = '2026-11-15';
+  it('reserva vencida: check-in desabilitado, motivo manda cancelar, cancelar segue habilitado', () => {
+    const a = reservationActions('PENDING', { check_in_date: '2026-09-10', check_out_date: '2026-09-12' }, hoje);
+    expect(a.checkIn.enabled).toBe(false);
+    expect(a.checkIn.reason).toBe('Reserva vencida: a saída era 12/09/2026. Cancele a reserva em vez de fazer o check-in.');
+    expect(a.cancel).toEqual({ enabled: true });
+  });
+  it('entrada no futuro: check-in desabilitado com a data de entrada', () => {
+    const a = reservationActions('CONFIRMED', { check_in_date: '2026-11-20', check_out_date: '2026-11-22' }, hoje);
+    expect(a.checkIn).toEqual({ enabled: false, reason: 'Check-in só a partir de 20/11/2026.' });
+  });
+  it('chegada de hoje e chegada atrasada dentro do período: habilitado', () => {
+    expect(reservationActions('PENDING', { check_in_date: hoje, check_out_date: '2026-11-16' }, hoje).checkIn).toEqual({ enabled: true });
+    expect(reservationActions('CONFIRMED', { check_in_date: '2026-11-14', check_out_date: '2026-11-16' }, hoje).checkIn).toEqual({ enabled: true });
+  });
+  it('saída hoje: vencida, e o motivo diz que a saída é hoje', () => {
+    const a = reservationActions('PENDING', { check_in_date: '2026-11-14', check_out_date: hoje }, hoje);
+    expect(a.checkIn.reason).toBe('Reserva vencida: a saída é hoje. Cancele a reserva em vez de fazer o check-in.');
+  });
+  it('o motivo do status vem antes do das datas', () => {
+    const a = reservationActions('CHECKED_OUT', { check_in_date: '2026-09-10', check_out_date: '2026-09-12' }, hoje);
+    expect(a.checkIn.reason).toBe('Estadia encerrada.');
+  });
+});
+
+
+describe('nextTab — abas da reserva pelo teclado (W3C, decisão de 15/11)', () => {
+  it('setas andam em círculo entre Resumo e Conta', () => {
+    expect(nextTab('resumo', 'ArrowRight')).toBe('conta');
+    expect(nextTab('conta', 'ArrowRight')).toBe('resumo');
+    expect(nextTab('resumo', 'ArrowLeft')).toBe('conta');
+    expect(nextTab('conta', 'ArrowLeft')).toBe('resumo');
+  });
+
+  it('Home vai para a primeira e End para a última', () => {
+    expect(nextTab('conta', 'Home')).toBe('resumo');
+    expect(nextTab('resumo', 'End')).toBe('conta');
+  });
+
+  it('outras teclas não trocam de aba (Tab, Enter e letras seguem o comportamento normal)', () => {
+    for (const key of ['Tab', 'Enter', ' ', 'a', 'ArrowDown']) expect(nextTab('resumo', key)).toBeNull();
+  });
+});
+
+describe('primaryAction — uma ação principal na reserva (T-08.3, CA-08.e e CA-08.f)', () => {
+  const today = '2026-12-10';
+  const naJanela = { check_in_date: '2026-12-10', check_out_date: '2026-12-12' };
+  const futura = { check_in_date: '2026-12-20', check_out_date: '2026-12-22' };
+  const primary = (status: string | undefined, stay = naJanela) => primaryAction(reservationActions(status, stay, today));
+
+  it('PENDING (walk-in) e CONFIRMED na janela: o check-in é a principal', () => {
+    expect(primary('PENDING')).toBe('check-in');
+    expect(primary('CONFIRMED')).toBe('check-in');
+  });
+
+  it('CHECKED_IN: o check-out é a principal', () => {
+    expect(primary('CHECKED_IN')).toBe('check-out');
+  });
+
+  it('fora da janela, encerrada, cancelada ou status desconhecido: nenhuma principal', () => {
+    expect(primary('CONFIRMED', futura)).toBeNull();
+    expect(primary('CHECKED_OUT')).toBeNull();
+    expect(primary('CANCELLED')).toBeNull();
+    expect(primary(undefined)).toBeNull();
+    expect(primary('QUALQUER')).toBeNull();
+  });
+
+  it('CHECKED_IN com saldo a receber: o pagamento é a principal, o check-out desce (decisão de 16/11, CA-08.e)', () => {
+    const a = reservationActions('CHECKED_IN', naJanela, today);
+    expect(primaryAction(a, { paymentDue: true })).toBeNull();
+    expect(primaryAction(a, { paymentDue: false })).toBe('check-out');
+  });
+
+  it('saldo a receber não muda o check-in (PENDING e CONFIRMED não recebem pela conta)', () => {
+    expect(primaryAction(reservationActions('CONFIRMED', naJanela, today), { paymentDue: true })).toBe('check-in');
+  });
+
+  it('cancelar nunca é a principal, mesmo sendo a única ação possível', () => {
+    const a = reservationActions('CONFIRMED', futura, today);
+    expect(a.cancel.enabled).toBe(true);
+    expect(primaryAction(a)).toBeNull();
+  });
+
+  it('toda ação indisponível tem motivo em texto (CA-08.f)', () => {
+    for (const s of ['PENDING', 'CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT', 'CANCELLED', undefined]) {
+      const a = reservationActions(s, futura, today);
+      for (const st of [a.checkIn, a.checkOut, a.cancel]) if (!st.enabled) expect(st.reason, String(s)).toBeTruthy();
+    }
+  });
+});
+
+describe('pastCheckInError — entrada no passado avisada no campo (QA 24/11, 🟢-5)', () => {
+  it('data antes de hoje traz a mensagem; hoje, futuro e campo incompleto não', () => {
+    expect(pastCheckInError('2026-11-20', '2026-11-24')).toBe('A entrada (20/11/2026) já passou. Escolha hoje ou uma data futura.');
+    expect(pastCheckInError('2026-11-24', '2026-11-24')).toBeNull();
+    expect(pastCheckInError('2026-12-01', '2026-11-24')).toBeNull();
+    expect(pastCheckInError('', '2026-11-24')).toBeNull();
   });
 });

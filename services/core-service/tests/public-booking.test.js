@@ -8,6 +8,18 @@ import ReservationModel from '../app/Models/ReservationModel.js';
 import PaymentModel from '../app/Models/PaymentModel.js';
 import getPixProvider from '../app/services/pix/index.js';
 import sequelize from '../database/connections/sequelize.js';
+import { Op } from 'sequelize';
+import GuestModel from '../app/Models/GuestModel.js';
+import { digitsOf } from '../app/utils/digitsOf.js';
+import { publicStayDatesError } from '../app/utils/publicStayDates.js';
+import { todayInHotel } from '../app/utils/hotelTimezone.js';
+import { addDays } from './helpers/stayDates.js';
+
+// Estadia na API pública a `daysAhead` dias de hoje (fuso do hotel), com `nights` noites.
+const publicStay = (daysAhead, nights) => {
+    const check_in = addDays(todayInHotel(), daysAhead);
+    return { check_in, check_out: addDays(check_in, nights) };
+};
 
 // Testes do MOTOR DE RESERVA DIRETA + PIX (diferencial nº1).
 // Rotas públicas (sem auth) resolvidas por subdomínio + webhook de confirmação PIX.
@@ -339,6 +351,77 @@ describe('POST /public/:subdomain/bookings — validações', () => {
         );
         expect(Number(contagem[0].count)).toBe(2); // nenhum terceiro cadastro criado
     });
+
+    // 🟡 do qa-redteam de 11/11 (repasse sem dono): o find-or-create comparava o CPF cru. O
+    // mesmo CPF com e sem máscara virava dois cadastros, e a ficha do hóspede ficava dividida.
+    const guestsWithCpfDigits = async (digits) => {
+        const [rows] = await sequelize.query(
+            `SELECT id, cpf FROM guests WHERE regexp_replace(cpf, '\\D', '', 'g') = :digits`,
+            { replacements: { digits } }
+        );
+        return rows;
+    };
+    const bookWithCpf = (cpf, email, checkIn, checkOut) => request(app)
+        .post(`/public/${subdomain}/bookings`)
+        .send({ category_id: categoryId, check_in: checkIn, check_out: checkOut, guest: { full_name: 'Hospede CPF', email, cpf } });
+
+    it('CPF com máscara reaproveita o hóspede cadastrado só com dígitos', async () => {
+        const recepcao = await createGuest(app, jwt, { full_name: 'Ana Digitos', cpf: '11144477735', email: 'ana.digitos@example.com' });
+
+        const res = await bookWithCpf('111.444.777-35', 'ana.nova@example.com', '2027-09-01', '2027-09-02');
+
+        expect(res.status).toBe(201);
+        const reserva = await ReservationModel.findByPk(res.body.reservation.id);
+        expect(reserva.guest_id).toBe(recepcao.id);
+        expect(await guestsWithCpfDigits('11144477735')).toHaveLength(1);
+    });
+
+    it('CPF só com dígitos reaproveita o hóspede antigo cadastrado com máscara', async () => {
+        const recepcao = await createGuest(app, jwt, { full_name: 'Beto Mascara', cpf: '390.533.447-05', email: 'beto.mascara@example.com' });
+
+        const res = await bookWithCpf('39053344705', 'beto.novo@example.com', '2027-09-03', '2027-09-04');
+
+        expect(res.status).toBe(201);
+        const reserva = await ReservationModel.findByPk(res.body.reservation.id);
+        expect(reserva.guest_id).toBe(recepcao.id);
+        expect(await guestsWithCpfDigits('39053344705')).toHaveLength(1);
+    });
+
+    it('o mesmo CPF em outro hotel não é reaproveitado', async () => {
+        const outro = await registerAndLogin(app, { tenantName: 'Hotel Vizinho CPF' });
+        const deOutroHotel = await createGuest(app, outro.jwt, { full_name: 'Dora Vizinha', cpf: '529.982.247-25', email: 'dora@example.com' });
+
+        const res = await bookWithCpf('52998224725', 'dora.site@example.com', '2027-09-07', '2027-09-08');
+
+        expect(res.status).toBe(201);
+        const reserva = await ReservationModel.findByPk(res.body.reservation.id);
+        expect(reserva.guest_id).not.toBe(deOutroHotel.id);
+    });
+
+    // 🟡-1 do qa-redteam da correção: o EXPLAIN é do SQL que o Sequelize gera de fato, para
+    // provar que a expressão de digitsOf casa com a do índice. Tabela pequena no teste, então
+    // a varredura sequencial é desligada só nesta transação.
+    it('a busca do CPF usa o índice pelos dígitos, não varre a tabela', async () => {
+        let sql;
+        await GuestModel.findOne({
+            where: { tenant_id: '00000000-0000-0000-0000-000000000000', [Op.and]: [sequelize.where(digitsOf('cpf'), '52998224725')] },
+            logging: (msg) => { sql = msg.replace(/^Executing \([^)]*\):\s*/, ''); }
+        });
+        const plan = await sequelize.transaction(async (transaction) => {
+            await sequelize.query('SET LOCAL enable_seqscan = off', { transaction });
+            const [rows] = await sequelize.query(`EXPLAIN ${sql}`, { transaction });
+            return rows;
+        });
+        expect(JSON.stringify(plan)).toContain('idx_guests_tenant_cpf_digits');
+    });
+
+    it('hóspede novo nasce com o CPF só com dígitos', async () => {
+        const res = await bookWithCpf('935.411.347-80', 'carla.nova@example.com', '2027-09-05', '2027-09-06');
+
+        expect(res.status).toBe(201);
+        const [guest] = await guestsWithCpfDigits('93541134780');
+        expect(guest.cpf).toBe('93541134780');
+    });
 });
 
 describe('POST /webhooks/pix — validações', () => {
@@ -405,5 +488,84 @@ describe('Webhook PIX x check-in simultâneo (qa-redteam de 12/10, 🟡-2)', () 
         expect(res.status).toBe(200);
         expect((await ReservationModel.findByPk(reservationId)).status).toBe('CHECKED_IN');
         expect((await PaymentModel.findOne({ where: { reservation_id: reservationId } })).status).toBe('PAID');
+    });
+});
+
+describe('POST /public/:subdomain/bookings — CPF com o provider fake', () => {
+    // Até 24/11 o fake não validava o CPF (não o envia a nenhum PSP). A SPEC-11 fechou o
+    // balcão com "a mesma regra da reserva pública", e o QA de 24/11 (🟡-4) achou a
+    // diferença: no plano B um CPF de dígito errado entrava na base. Agora a regra é uma
+    // só: o CPF é opcional, mas, se vier, precisa ser válido.
+    const booking = (cpf, email) => request(app)
+        .post(`/public/${subdomain}/bookings`)
+        .send({
+            // Datas relativas: com a regra da entrada no passado, data fixa vence sozinha.
+            category_id: categoryId, ...publicStay(400, 1), guests: 1,
+            guest: { full_name: 'CPF Teste', email, ...(cpf === undefined ? {} : { cpf }) }
+        });
+
+    it('CPF com dígito errado → 400, e nenhum hóspede é criado', async () => {
+        // 529.982.247-24: o 529.982.247-25 válido com o último dígito trocado. Um CPF de dígitos
+        // repetidos (111…) cai em outra regra do isValidCpf e não provaria o dígito verificador.
+        const res = await booking('529.982.247-24', 'cpf.errado@example.com');
+        expect(res.status).toBe(400);
+        expect(res.body.errors).toContain('guest.cpf inválido');
+        expect(await GuestModel.count({ where: { email: 'cpf.errado@example.com' } })).toBe(0);
+    });
+
+    it('sem CPF continua aceito: o fake não exige CPF', async () => {
+        const res = await booking(undefined, 'sem.cpf@example.com');
+        expect(res.status).toBe(201);
+    });
+});
+
+describe('Datas e ids inválidos na API pública (QA 24/11, 🟡-3)', () => {
+    it('"hoje" é o dia do hotel: às 23:30 de Brasília (02:30 UTC do dia seguinte) a entrada de hoje vale', () => {
+        const now = new Date('2026-11-25T02:30:00Z'); // 24/11, 23:30 em Brasília
+        expect(publicStayDatesError('2026-11-24', '2026-11-25', now)).toBeNull();
+        expect(publicStayDatesError('2026-11-23', '2026-11-25', now)).toBe('check_in não pode ser no passado');
+    });
+
+    const futureBooking = (body) => request(app).post(`/public/${subdomain}/bookings`).send({
+        category_id: categoryId, guests: 1,
+        guest: { full_name: 'Data Teste', email: `data_${Date.now()}_${Math.random()}@example.com` },
+        ...body
+    });
+
+    it('disponibilidade com data que não existe no calendário → 400, não 500', async () => {
+        const res = await request(app).get(`/public/${subdomain}/availability`)
+            .query({ check_in: '2027-02-30', check_out: '2027-03-02' });
+        expect(res.status).toBe(400);
+    });
+
+    it('disponibilidade com data fora do formato YYYY-MM-DD → 400', async () => {
+        const res = await request(app).get(`/public/${subdomain}/availability`)
+            .query({ check_in: '2027-5-1', check_out: '2027-05-04' });
+        expect(res.status).toBe(400);
+    });
+
+    it('booking com data que não existe no calendário → 400, não 500', async () => {
+        const res = await futureBooking({ check_in: '2027-02-30', check_out: '2027-03-02' });
+        expect(res.status).toBe(400);
+    });
+
+    it('entrada no passado → 400 na disponibilidade e no booking, sem cobrar PIX', async () => {
+        const avail = await request(app).get(`/public/${subdomain}/availability`)
+            .query({ check_in: '2020-01-10', check_out: '2020-01-12' });
+        expect(avail.status).toBe(400);
+        const before = await PaymentModel.count();
+        const res = await futureBooking({ check_in: '2020-01-10', check_out: '2020-01-12' });
+        expect(res.status).toBe(400);
+        expect(await PaymentModel.count()).toBe(before);
+    });
+
+    it('category_id que não é UUID → 404, não 500', async () => {
+        const res = await futureBooking({ category_id: 'abc', ...publicStay(410, 1) });
+        expect(res.status).toBe(404);
+    });
+
+    it('status com id que não é UUID → 404, não 500', async () => {
+        const res = await request(app).get(`/public/${subdomain}/bookings/abc/status`);
+        expect(res.status).toBe(404);
     });
 });
