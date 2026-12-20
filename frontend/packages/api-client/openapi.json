@@ -196,6 +196,77 @@
           }
         }
       },
+      "FnrhStatus": {
+        "type": "object",
+        "description": "FNRH Digital do hotel (SPEC-12): ativação e contagem das fichas, sem dado de hóspede",
+        "required": [
+          "enabled",
+          "starts_at",
+          "environment",
+          "credential_configured",
+          "submissions",
+          "stale"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Só check-ins a partir daqui entram na fila"
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "simulator",
+              "homologation",
+              "production"
+            ],
+            "nullable": true,
+            "description": "Ambiente do servidor (FNRH_PROVIDER); nulo = desligada no servidor"
+          },
+          "credential_configured": {
+            "type": "boolean",
+            "description": "Há credencial do hotel no ambiente do servidor"
+          },
+          "submissions": {
+            "type": "object",
+            "description": "Fichas do ambiente por situação",
+            "properties": {
+              "INCOMPLETE": {
+                "type": "integer"
+              },
+              "PENDING": {
+                "type": "integer"
+              },
+              "SENT": {
+                "type": "integer"
+              },
+              "COMPLETED": {
+                "type": "integer"
+              },
+              "REJECTED": {
+                "type": "integer"
+              },
+              "BLOCKED": {
+                "type": "integer"
+              },
+              "CLOSED": {
+                "type": "integer"
+              }
+            }
+          },
+          "stale": {
+            "type": "object",
+            "description": "Fichas sem envio aceito há mais de 24 horas",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        }
+      },
       "User": {
         "type": "object",
         "properties": {
@@ -2875,6 +2946,99 @@
           },
           "404": {
             "description": "Credencial não configurada, ou provedor ou ambiente desconhecido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/me/fnrh": {
+      "get": {
+        "tags": [
+          "Hotel (Configuração)"
+        ],
+        "summary": "Situação da FNRH Digital do hotel: ativação, credencial e fichas por situação (ADMIN)",
+        "responses": {
+          "200": {
+            "description": "Situação",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FnrhStatus"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Apenas ADMIN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Hotel (Configuração)"
+        ],
+        "summary": "Liga ou desliga o envio à FNRH Digital (ADMIN). Só check-ins a partir do início entram na fila",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "enabled"
+                ],
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "example": true
+                  },
+                  "starts_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "example": "2027-01-10T08:00:00-03:00",
+                    "description": "Com fuso. Padrão: agora; ligar de novo sem ela mantém a anterior. Só com enabled: true"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Situação atualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FnrhStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "enabled ausente ou starts_at inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Apenas ADMIN",
             "content": {
               "application/json": {
                 "schema": {

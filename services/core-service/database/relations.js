@@ -17,6 +17,8 @@ import AccountItemModel from "../app/Models/AccountItemModel.js";
 // Sem associações: importado para o sync criar a tabela outbox (T-01.4).
 import "../app/Models/OutboxModel.js";
 import TenantCredentialModel from "../app/Models/TenantCredentialModel.js";
+import FnrhStayModel from "../app/Models/FnrhStayModel.js";
+import FnrhSubmissionModel from "../app/Models/FnrhSubmissionModel.js";
 
 export default function initRelations() {
     // 1) Relacionamentos de Tenants (SaaS Multi-tenant)
@@ -128,4 +130,12 @@ export default function initRelations() {
     AccountItemModel.belongsTo(ProductModel, { foreignKey: 'product_id', as: 'product' });
     AccountItemModel.belongsTo(UserModel, { foreignKey: 'created_by', as: 'creator' });
     AccountItemModel.belongsTo(UserModel, { foreignKey: 'deleted_by', as: 'deleter' });
+
+    // 13) Fila da FNRH Digital (SPEC-12 §5.2, T-12.4)
+    ReservationModel.hasOne(FnrhStayModel, { foreignKey: 'reservation_id', as: 'fnrh_stay' });
+    FnrhStayModel.belongsTo(ReservationModel, { foreignKey: 'reservation_id', as: 'reservation' });
+    FnrhStayModel.hasMany(FnrhSubmissionModel, { foreignKey: 'stay_id', as: 'submissions' });
+    FnrhSubmissionModel.belongsTo(FnrhStayModel, { foreignKey: 'stay_id', as: 'stay' });
+    FnrhSubmissionModel.belongsTo(GuestModel, { foreignKey: 'guest_id', as: 'guest' });
+    FnrhSubmissionModel.belongsTo(UserModel, { foreignKey: 'requester_user_id', as: 'requester' });
 }

@@ -6,6 +6,7 @@ import { PAYMENT_METHODS, PAYMENT_STATUSES } from '../app/utils/paymentEnums.js'
 import { ROOM_STATUSES } from '../app/utils/roomRules.js';
 import { CREDENTIAL_PROVIDERS } from '../app/services/credentials/providers.js';
 import { CADASTUR_STATUS } from '../app/utils/cadasturStatus.js';
+import { FNRH_ENVIRONMENTS, FNRH_STATUSES } from '../app/utils/fnrhEnums.js';
 
 // Dados do hotel (RF-054): mesmos campos na leitura e na escrita de /tenants/me. Vazio apaga.
 const hotelProfileProperties = {
@@ -80,6 +81,19 @@ const options = {
                         environment: { type: 'string', enum: CREDENTIAL_PROVIDERS.fnrh.environments },
                         configured:  { type: 'boolean' },
                         updated_at:  { type: 'string', format: 'date-time', nullable: true }
+                    }
+                },
+                FnrhStatus: {
+                    type: 'object',
+                    description: 'FNRH Digital do hotel (SPEC-12): ativação e contagem das fichas, sem dado de hóspede',
+                    required: ['enabled', 'starts_at', 'environment', 'credential_configured', 'submissions', 'stale'],
+                    properties: {
+                        enabled:               { type: 'boolean' },
+                        starts_at:             { type: 'string', format: 'date-time', nullable: true, description: 'Só check-ins a partir daqui entram na fila' },
+                        environment:           { type: 'string', enum: FNRH_ENVIRONMENTS, nullable: true, description: 'Ambiente do servidor (FNRH_PROVIDER); nulo = desligada no servidor' },
+                        credential_configured: { type: 'boolean', description: 'Há credencial do hotel no ambiente do servidor' },
+                        submissions:           { type: 'object', description: 'Fichas do ambiente por situação', properties: Object.fromEntries(FNRH_STATUSES.map((s) => [s, { type: 'integer' }])) },
+                        stale:                 { type: 'object', description: 'Fichas sem envio aceito há mais de 24 horas', additionalProperties: { type: 'integer' } }
                     }
                 },
                 User: {
@@ -837,6 +851,29 @@ const options = {
                         204: { description: 'Credencial apagada' },
                         403: { description: 'Apenas ADMIN', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
                         404: { description: 'Credencial não configurada, ou provedor ou ambiente desconhecido', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
+                    }
+                }
+            },
+            '/tenants/me/fnrh': {
+                get: {
+                    tags: ['Hotel (Configuração)'],
+                    summary: 'Situação da FNRH Digital do hotel: ativação, credencial e fichas por situação (ADMIN)',
+                    responses: {
+                        200: { description: 'Situação', content: { 'application/json': { schema: { $ref: '#/components/schemas/FnrhStatus' } } } },
+                        403: { description: 'Apenas ADMIN', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
+                    }
+                },
+                put: {
+                    tags: ['Hotel (Configuração)'],
+                    summary: 'Liga ou desliga o envio à FNRH Digital (ADMIN). Só check-ins a partir do início entram na fila',
+                    requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['enabled'], properties: {
+                        enabled:   { type: 'boolean', example: true },
+                        starts_at: { type: 'string', format: 'date-time', example: '2027-01-10T08:00:00-03:00', description: 'Com fuso. Padrão: agora; ligar de novo sem ela mantém a anterior. Só com enabled: true' }
+                    }}}}},
+                    responses: {
+                        200: { description: 'Situação atualizada', content: { 'application/json': { schema: { $ref: '#/components/schemas/FnrhStatus' } } } },
+                        400: { description: 'enabled ausente ou starts_at inválida', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+                        403: { description: 'Apenas ADMIN', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
                     }
                 }
             },

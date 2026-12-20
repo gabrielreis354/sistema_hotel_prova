@@ -37,6 +37,24 @@ export const httpRequestsByTenant = new client.Counter({
     registers: [registry]
 });
 
+// Fichas da FNRH sem envio aceito há mais de 24 horas (SPEC-12, CA-12.ap), por situação. Lidas
+// do banco a cada coleta; import dinâmico para o /metrics não carregar a fila ao subir.
+// Sem rótulo de hotel: a contagem por hotel sai no GET /tenants/me/fnrh, para o ADMIN.
+export const fnrhStaleSubmissions = new client.Gauge({
+    name: 'fnrh_submissions_stale',
+    help: 'Fichas da FNRH sem envio aceito há mais de 24 horas, por situação',
+    labelNames: ['status'],
+    registers: [registry],
+    async collect() {
+        try {
+            const { countStaleSubmissions } = await import('../services/fnrh/queue.js');
+            for (const [status, total] of Object.entries(await countStaleSubmissions())) this.set({ status }, total);
+        } catch {
+            // Banco fora: a coleta segue com o último valor; o resto do /metrics não pode cair junto.
+        }
+    }
+});
+
 /**
  * Padrão da rota que atendeu a requisição, com cardinalidade limitada.
  * - casou com uma rota: mount + padrão  → /reservations/:id/check-in

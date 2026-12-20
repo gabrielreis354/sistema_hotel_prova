@@ -8,6 +8,7 @@ import cancelPendingCharges from '../../services/pix/cancelPendingCharges.js';
 import { todayInHotel } from '../../utils/hotelTimezone.js';
 import { CHECK_IN_WINDOW, checkInWindow, checkInWindowError } from '../../utils/checkInWindow.js';
 import { logError } from '../../utils/logError.js';
+import { enqueueCheckIn } from '../../services/fnrh/queue.js';
 
 const CHECK_IN_FROM = 'AVAILABLE';
 
@@ -86,6 +87,11 @@ export default async function CheckInController(request, response) {
         // A conta da suíte nasce com o check-in, na mesma transação (T-04.6, D-58): falhou a
         // conta, o check-in volta inteiro (CA-04.6.c). A resposta segue sendo a reserva (D-59).
         await openStayAccount(reservation, room, transaction);
+
+        // Ficha da FNRH na mesma transação (SPEC-12, CA-12.f): check-in desfeito não deixa envio.
+        // Só grava no banco; quem chama o governo é o worker, então a FNRH fora do ar não muda a
+        // resposta nem o tempo do check-in (CA-12.e). Hotel não ativado não gera ficha (CA-12.al).
+        await enqueueCheckIn(reservation, { tenantId, userId: request.user.userId, transaction });
 
         await transaction.commit();
         // Walk-in de reserva online (regra de 24/10): a recepção cobra no balcão, e o QR do sinal
