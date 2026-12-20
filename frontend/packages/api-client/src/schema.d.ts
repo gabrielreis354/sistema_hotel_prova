@@ -622,7 +622,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Dados e config do hotel (booking_enabled, deposit_percent) */
+                /** @description Dados do hotel, configuração e situação do Cadastur */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -651,7 +651,7 @@ export interface paths {
                 };
             };
         };
-        /** Atualiza a config do hotel (ADMIN) — liga/desliga reservas online e ajusta o sinal */
+        /** Atualiza os dados e a configuração do hotel (ADMIN), só os campos enviados */
         put: {
             parameters: {
                 query?: never;
@@ -676,6 +676,58 @@ export interface paths {
                          * @example 30
                          */
                         deposit_percent?: number;
+                        /**
+                         * @description Nome empresarial
+                         * @example Aurora Hotelaria Ltda
+                         */
+                        legal_name?: string | null;
+                        /**
+                         * @description Inscrição municipal
+                         * @example 12345-6
+                         */
+                        municipal_registration?: string | null;
+                        /**
+                         * @description CEP; gravado só com os 8 dígitos
+                         * @example 12940000
+                         */
+                        zip_code?: string | null;
+                        /** @example Rua das Flores */
+                        street?: string | null;
+                        /** @example 100 */
+                        street_number?: string | null;
+                        /** @example Bloco A */
+                        address_complement?: string | null;
+                        /** @example Centro */
+                        neighborhood?: string | null;
+                        /** @example Atibaia */
+                        city?: string | null;
+                        /**
+                         * @description Sigla do estado
+                         * @example SP
+                         */
+                        state?: string | null;
+                        /**
+                         * @description Código IBGE do município, 7 dígitos. Mudar city ou state sem enviá-lo apaga o código
+                         * @example 3504107
+                         */
+                        city_ibge_code?: string | null;
+                        /** @example 26.012345.10.0001-1 */
+                        cadastur_number?: string | null;
+                        /**
+                         * Format: date
+                         * @example 2027-12-31
+                         */
+                        cadastur_expires_at?: string | null;
+                        /**
+                         * @description Horário de entrada, HH:MM
+                         * @example 14:00
+                         */
+                        check_in_time?: string | null;
+                        /**
+                         * @description Horário de saída, HH:MM
+                         * @example 12:00
+                         */
+                        check_out_time?: string | null;
                     };
                 };
             };
@@ -720,6 +772,176 @@ export interface paths {
         };
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tenants/me/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista as credenciais de terceiros do hotel, sem o segredo (ADMIN) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Um item por provedor e ambiente */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TenantCredential"][];
+                    };
+                };
+                /** @description Apenas ADMIN */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tenants/me/credentials/{provider}/{environment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "fnrh";
+                environment: "simulator" | "homologation" | "production";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Grava ou substitui a credencial do hotel (ADMIN). É cifrada e nunca volta na API */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    provider: "fnrh";
+                    environment: "simulator" | "homologation" | "production";
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Usuário da chave; não pode ter ":" */
+                        username: string;
+                        api_key: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Credencial gravada */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TenantCredential"];
+                    };
+                };
+                /** @description Campo ausente ou inválido */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Apenas ADMIN */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Provedor ou ambiente desconhecido */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Servidor sem CREDENTIALS_KEY */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Apaga a credencial do hotel (ADMIN) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    provider: "fnrh";
+                    environment: "simulator" | "homologation" | "production";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Credencial apagada */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Apenas ADMIN */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Credencial não configurada, ou provedor ou ambiente desconhecido */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -776,6 +998,11 @@ export interface paths {
                          * @enum {string}
                          */
                         role?: "ADMIN" | "RECEPTIONIST" | "WAITER";
+                        /**
+                         * @description Opcional; gravado só com dígitos
+                         * @example 529.982.247-25
+                         */
+                        cpf?: string | null;
                     };
                 };
             };
@@ -789,7 +1016,7 @@ export interface paths {
                         "application/json": components["schemas"]["User"];
                     };
                 };
-                /** @description Campos obrigatórios ausentes ou role inválido */
+                /** @description Campos obrigatórios ausentes, role ou CPF inválido */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -856,7 +1083,7 @@ export interface paths {
                 };
             };
         };
-        /** Atualiza usuário */
+        /** Atualiza usuário (só os campos enviados) */
         put: {
             parameters: {
                 query?: never;
@@ -866,7 +1093,23 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        /** Format: email */
+                        email?: string;
+                        password?: string;
+                        /** @enum {string} */
+                        role?: "ADMIN" | "RECEPTIONIST" | "WAITER";
+                        /**
+                         * @description Vazio apaga
+                         * @example 529.982.247-25
+                         */
+                        cpf?: string | null;
+                    };
+                };
+            };
             responses: {
                 /** @description Atualizado (sem password_hash) */
                 200: {
@@ -877,7 +1120,7 @@ export interface paths {
                         "application/json": components["schemas"]["User"];
                     };
                 };
-                /** @description role inválido */
+                /** @description role ou CPF inválido */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4835,6 +5078,63 @@ export interface components {
              * @example 30
              */
             deposit_percent?: number;
+            /**
+             * @description Nome empresarial
+             * @example Aurora Hotelaria Ltda
+             */
+            legal_name?: string | null;
+            /**
+             * @description Inscrição municipal
+             * @example 12345-6
+             */
+            municipal_registration?: string | null;
+            /**
+             * @description CEP; gravado só com os 8 dígitos
+             * @example 12940000
+             */
+            zip_code?: string | null;
+            /** @example Rua das Flores */
+            street?: string | null;
+            /** @example 100 */
+            street_number?: string | null;
+            /** @example Bloco A */
+            address_complement?: string | null;
+            /** @example Centro */
+            neighborhood?: string | null;
+            /** @example Atibaia */
+            city?: string | null;
+            /**
+             * @description Sigla do estado
+             * @example SP
+             */
+            state?: string | null;
+            /**
+             * @description Código IBGE do município, 7 dígitos. Mudar city ou state sem enviá-lo apaga o código
+             * @example 3504107
+             */
+            city_ibge_code?: string | null;
+            /** @example 26.012345.10.0001-1 */
+            cadastur_number?: string | null;
+            /**
+             * Format: date
+             * @example 2027-12-31
+             */
+            cadastur_expires_at?: string | null;
+            /**
+             * @description Horário de entrada, HH:MM
+             * @example 14:00
+             */
+            check_in_time?: string | null;
+            /**
+             * @description Horário de saída, HH:MM
+             * @example 12:00
+             */
+            check_out_time?: string | null;
+            /**
+             * @description MISSING: falta número ou validade; EXPIRING: vence em até 30 dias
+             * @enum {string}
+             */
+            cadastur_status?: "MISSING" | "VALID" | "EXPIRING" | "EXPIRED";
         };
         /** @description Formato usado quando mais de um campo pode falhar validação ao mesmo tempo (contraste com Error, que traz uma única mensagem) */
         ValidationErrors: {
@@ -4845,6 +5145,15 @@ export interface components {
              *     ]
              */
             errors?: string[];
+        };
+        TenantCredential: {
+            /** @enum {string} */
+            provider: "fnrh";
+            /** @enum {string} */
+            environment: "simulator" | "homologation" | "production";
+            configured: boolean;
+            /** Format: date-time */
+            updated_at: string | null;
         };
         User: {
             /** Format: uuid */
@@ -4857,6 +5166,11 @@ export interface components {
             email?: string;
             /** @enum {string} */
             role?: "ADMIN" | "RECEPTIONIST" | "WAITER";
+            /**
+             * @description Só dígitos. Exigido pela FNRH Digital de quem faz o check-in
+             * @example 52998224725
+             */
+            cpf?: string | null;
         };
         Product: {
             /** Format: uuid */
@@ -5131,6 +5445,11 @@ export interface components {
             city?: string;
             /** @example SP */
             state?: string;
+            /**
+             * @description Código IBGE do município
+             * @example 3550308
+             */
+            city_ibge_code?: string | null;
             /** @example até 610 - lado par */
             complement?: string | null;
         };
@@ -5480,9 +5799,15 @@ export interface components {
         PublicAvailability: {
             /** @example Hotel Aurora */
             hotel?: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @example 2026-12-15
+             */
             check_in?: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @example 2026-12-18
+             */
             check_out?: string;
             /** @example 3 */
             nights?: number;
@@ -5514,9 +5839,15 @@ export interface components {
                 id?: string;
                 /** @example PENDING */
                 status?: string;
-                /** Format: date */
+                /**
+                 * Format: date
+                 * @example 2026-12-15
+                 */
                 check_in?: string;
-                /** Format: date */
+                /**
+                 * Format: date
+                 * @example 2026-12-18
+                 */
                 check_out?: string;
                 /** @example 3 */
                 nights?: number;
@@ -5554,9 +5885,15 @@ export interface components {
             reservation_id?: string;
             /** @example CONFIRMED */
             status?: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @example 2026-12-15
+             */
             check_in?: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @example 2026-12-18
+             */
             check_out?: string;
             /** @example 450 */
             total_amount?: number;

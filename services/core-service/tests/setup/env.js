@@ -19,6 +19,9 @@ process.env.MINIO_ROOT_PASSWORD = 'teste-segredo';
 process.env.MINIO_PRESIGN_USER = 'leitor-teste';
 process.env.MINIO_PRESIGN_PASSWORD = 'leitor-teste-segredo';
 
+// Chave fictícia do cofre de credenciais (tests/tenant-credentials.test.js).
+process.env.CREDENTIALS_KEY = 'ab'.repeat(32);
+
 const { default: initRelations } = await import('../../database/relations.js');
 
 if (!globalThis.__hotelRelationsInit) {

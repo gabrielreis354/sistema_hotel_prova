@@ -1,0 +1,33 @@
+Changelog v2.4.2 -> v2.4.2
+
+                    Versão 2.4.2 de 03/08/2026
+
+Sistema: FNRH – Ficha Nacional de Registro de Hóspedes
+Versão da API: v2
+Data de Publicação em Produção: 02/04/2026
+Ambiente: Produção
+
+Resumo Executivo
+
+Esta versão promove o ajuste de informação no manual sobre a tabela de países utilizada
+pela FNRH. Não há alteração no funcionamento da API.
+
+Novidades em Produção
+
+Nenhuma.
+
+Ajustes e Correções
+
+1. GET /pessoas/documento/{tipo}/{numero}
+Foi corrigido o retorno, acrescentando os campos Email e Telefone.
+
+O que não mudou
+
+Não houve alterações em endpoints, métodos HTTP, autenticação, estrutura de URLs,
+versionamento (/v2), domínios ou regras de negócio.
+
+Recomendações para Integradores
+
+Integrações já compatíveis com a API v2 em PRODUÇÃO adaptar os seus sistemas prevendo
+esses dados de contato dos hóspedes.
+

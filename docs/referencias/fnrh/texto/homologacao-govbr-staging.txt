@@ -1,0 +1,16 @@
+                   Ambiente Staging do Gov.Br
+
+1- Acessar o ambiente staging do Gov.Br através da URL
+    https://sso.staging.acesso.gov.br/ . Digitar o CPF e clicar em “Continuar”
+
+2- Marcar a opção “Li e estou de acordo com o Termo de Uso e Aviso de Privacidade”.
+    Clicar em “Continuar”.
+
+3- Clicar na opção “Tentar de outra forma”.
+4- Responder às perguntas com as respostas pré-deﬁnidas abaixo:
+
+Respostas:
+
+    5- Continuar nos passos 2, 3 e 4, respondendo com os dados verdadeiros da pessoa do
+         CPF em questão.
+

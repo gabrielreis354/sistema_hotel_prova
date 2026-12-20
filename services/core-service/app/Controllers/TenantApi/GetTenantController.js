@@ -1,4 +1,5 @@
 import TenantModel from '../../Models/TenantModel.js';
+import { presentTenant } from '../../utils/hotelProfile.js';
 import { logError } from '../../utils/logError.js';
 
 /**
@@ -13,15 +14,7 @@ export default async function GetTenantController(request, response) {
         const tenant = await TenantModel.findByPk(tenantId);
         if (!tenant) return response.status(404).json({ error: 'Hotel não encontrado' });
 
-        return response.status(200).json({
-            id: tenant.id,
-            name: tenant.name,
-            subdomain: tenant.subdomain,
-            legal_id: tenant.legal_id,
-            status: tenant.status,
-            booking_enabled: tenant.booking_enabled,
-            deposit_percent: tenant.deposit_percent
-        });
+        return response.status(200).json(presentTenant(tenant));
     } catch (error) {
         logError('GetTenantController', error);
         return response.status(500).json({ error: 'Erro interno do servidor' });

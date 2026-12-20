@@ -169,6 +169,8 @@ services:
       ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN:-}
       # O Mercado Pago fica de fora de propósito: o provider dele não tem trava de sandbox, e um
       # token de produção no .env criaria cobrança real a partir do ambiente de demonstração.
+      # Cofre de credenciais dos hotéis (SPEC-12). Opcional: vazia, só gravar credencial dá 503.
+      CREDENTIALS_KEY: ${CREDENTIALS_KEY:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
       # Token do scrape em /metrics (T-02.4). Opcional para subir: sem ele o backend sobe
       # normal e só o /metrics responde 503 (fail-closed). Obrigatório no profile observability.
