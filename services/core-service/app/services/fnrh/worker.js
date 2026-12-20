@@ -50,7 +50,7 @@ export function createFnrhWorker({
 
     const retryDelay = (attempts) => Math.min(retryBaseMs * 2 ** Math.max(0, attempts - 1), retryMaxMs);
 
-    /** Marca até `batchSize` fichas vencidas como deste worker. Devolve `{ id, attempts, lease_until }`. */
+    /** Marca até `batchSize` fichas vencidas como deste worker. Devolve `{ id, tenant_id, attempts, lease_until }`. */
     async function claim() {
         const transaction = await sequelize.transaction();
         try {
@@ -68,7 +68,7 @@ export function createFnrhWorker({
                    SET lease_until = date_trunc('milliseconds', now() + make_interval(secs => :leaseSeconds)),
                        attempts = s.attempts + 1
                   FROM due WHERE s.id = due.id
-                RETURNING s.id, s.attempts, s.lease_until`, {
+                RETURNING s.id, s.tenant_id, s.attempts, s.lease_until`, {
                 replacements: { environment, limit: batchSize, leaseSeconds: leaseMs / 1000 },
                 type: QueryTypes.SELECT,
                 transaction,
@@ -105,8 +105,8 @@ export function createFnrhWorker({
         }
     }
 
-    async function load(id) {
-        const submission = await FnrhSubmissionModel.findByPk(id);
+    async function load(claimed) {
+        const submission = await FnrhSubmissionModel.findOne({ where: { id: claimed.id, tenant_id: claimed.tenant_id } });
         const where = (modelId) => ({ where: { id: modelId, tenant_id: submission.tenant_id }, paranoid: false });
         const stay = await FnrhStayModel.findOne({ where: { id: submission.stay_id, tenant_id: submission.tenant_id } });
         const [reservation, guest, requester] = await Promise.all([
@@ -218,7 +218,7 @@ export function createFnrhWorker({
     }
 
     async function processClaimed(claimed) {
-        const loaded = await load(claimed.id);
+        const loaded = await load(claimed);
         const { submission } = loaded;
         try {
             const { credential, code } = await credentialFor(submission.tenant_id);
