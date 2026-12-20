@@ -171,6 +171,10 @@ services:
       # token de produção no .env criaria cobrança real a partir do ambiente de demonstração.
       # Cofre de credenciais dos hotéis (SPEC-12). Opcional: vazia, só gravar credencial dá 503.
       CREDENTIALS_KEY: ${CREDENTIALS_KEY:-}
+      # FNRH Digital (SPEC-12, T-12.4): desligada sem nada no .env. FNRH_PRODUCTION_ALLOWED fica de
+      # fora de propósito: o ambiente de demonstração nunca envia ficha ao governo.
+      FNRH_PROVIDER: ${FNRH_PROVIDER:-off}
+      FNRH_SIMULATOR_URL: ${FNRH_SIMULATOR_URL:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
       # Token do scrape em /metrics (T-02.4). Opcional para subir: sem ele o backend sobe
       # normal e só o /metrics responde 503 (fail-closed). Obrigatório no profile observability.

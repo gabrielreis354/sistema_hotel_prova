@@ -947,6 +947,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tenants/me/fnrh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Situação da FNRH Digital do hotel: ativação, credencial e fichas por situação (ADMIN) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Situação */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FnrhStatus"];
+                    };
+                };
+                /** @description Apenas ADMIN */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        /** Liga ou desliga o envio à FNRH Digital (ADMIN). Só check-ins a partir do início entram na fila */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @example true */
+                        enabled: boolean;
+                        /**
+                         * Format: date-time
+                         * @description Com fuso. Padrão: agora; ligar de novo sem ela mantém a anterior. Só com enabled: true
+                         * @example 2027-01-10T08:00:00-03:00
+                         */
+                        starts_at?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Situação atualizada */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FnrhStatus"];
+                    };
+                };
+                /** @description enabled ausente ou starts_at inválida */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Apenas ADMIN */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -5154,6 +5250,36 @@ export interface components {
             configured: boolean;
             /** Format: date-time */
             updated_at: string | null;
+        };
+        /** @description FNRH Digital do hotel (SPEC-12): ativação e contagem das fichas, sem dado de hóspede */
+        FnrhStatus: {
+            enabled: boolean;
+            /**
+             * Format: date-time
+             * @description Só check-ins a partir daqui entram na fila
+             */
+            starts_at: string | null;
+            /**
+             * @description Ambiente do servidor (FNRH_PROVIDER); nulo = desligada no servidor
+             * @enum {string|null}
+             */
+            environment: "simulator" | "homologation" | "production" | null;
+            /** @description Há credencial do hotel no ambiente do servidor */
+            credential_configured: boolean;
+            /** @description Fichas do ambiente por situação */
+            submissions: {
+                INCOMPLETE?: number;
+                PENDING?: number;
+                SENT?: number;
+                COMPLETED?: number;
+                REJECTED?: number;
+                BLOCKED?: number;
+                CLOSED?: number;
+            };
+            /** @description Fichas sem envio aceito há mais de 24 horas */
+            stale: {
+                [key: string]: number;
+            };
         };
         User: {
             /** Format: uuid */
