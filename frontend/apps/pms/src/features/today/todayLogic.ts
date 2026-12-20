@@ -6,6 +6,7 @@
  * Datas são dias de calendário 'yyyy-MM-dd' no fuso do hotel (`todayISO()` do @hotel/domain):
  * comparar as strings é comparar os dias.
  */
+import { checkInWindow } from '@hotel/domain';
 
 /** O que o painel lê de uma reserva da listagem (ReservationListItem cabe aqui). */
 export interface TodayReservation {
@@ -61,14 +62,23 @@ function byRoom(a: TodayReservation, b: TodayReservation): number {
 }
 
 /**
- * Chegadas: PENDING ou CONFIRMED com entrada hoje ou antes (atrasada). Ordem: risco de no-show
+ * Chegadas: PENDING ou CONFIRMED com entrada hoje ou antes (atrasada) e saída depois de hoje: a
+ * janela do check-in do @hotel/domain, a mesma do backend. A listagem também traz quem sai hoje
+ * (sobreposição por `check_out_date >= from`), e o check-in dessa daria 422 RESERVATION_EXPIRED
+ * e cancelaria a reserva, então ela não entra como chegada. Ordem: risco de no-show
  * primeiro (CA-05.3.f — "sobe para o topo"), depois as atrasadas, depois por quarto.
  * O no-show é cruzado pelo id: um alerta velho de reserva que já fez check-in não marca nada,
  * porque ela não está mais nesta lista.
  */
 export function arrivalRows<R extends TodayReservation>(upcoming: R[], today: string, noShowIds: ReadonlySet<string>): ArrivalRow<R>[] {
   return upcoming
-    .filter((r) => ARRIVING.includes(r.status ?? '') && !!r.check_in_date && r.check_in_date <= today)
+    .filter(
+      (r) =>
+        ARRIVING.includes(r.status ?? '') &&
+        !!r.check_in_date &&
+        !!r.check_out_date &&
+        checkInWindow(r.check_in_date, r.check_out_date, today) === 'OPEN',
+    )
     .map((r) => ({
       reservation: r,
       late: (r.check_in_date ?? '') < today,

@@ -66,6 +66,21 @@ describe('arrivalRows', () => {
   it('lista vazia vira lista vazia', () => {
     expect(arrivalRows([], TODAY, new Set())).toEqual([]);
   });
+
+  // A listagem traz quem tem saída >= hoje (sobreposição), mas o check-in só abre com a saída
+  // depois de hoje (regra de 15/11): a vencida daria 422 RESERVATION_EXPIRED e se cancelaria.
+  it('reserva com saída hoje ou antes não é chegada (o check-in daria RESERVATION_EXPIRED)', () => {
+    const rows = arrivalRows(
+      [
+        res('saiHoje', 'CONFIRMED', '2026-11-03', TODAY),
+        res('saiuOntem', 'PENDING', '2026-11-01', '2026-11-03'),
+        res('saiAmanha', 'CONFIRMED', '2026-11-03', '2026-11-05'),
+      ],
+      TODAY,
+      new Set(['saiHoje']),
+    );
+    expect(rows.map((r) => r.reservation.id)).toEqual(['saiAmanha']);
+  });
 });
 
 describe('departureRows e inHouseRows', () => {
