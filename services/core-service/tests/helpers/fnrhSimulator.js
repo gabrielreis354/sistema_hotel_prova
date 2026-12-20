@@ -134,9 +134,11 @@ export async function startFnrhSimulator({ port = 0, credentials = [], acceptAny
         ['GET', /^\/reservas$/, 'listarReservas', (req) => {
             const page = Number(req.query.get('page_number'));
             if (!Number.isInteger(page) || page < 1) return bad('page_number é obrigatório e começa em 1');
+            // O manual não diz se o filtro é exato. O simulador usa o pior caso, por trecho: "R-1"
+            // traz também "R-10", e o cliente tem de comparar por igualdade.
             const code = req.query.get('codigo_reserva');
             const dados = [...reservations.values()]
-                .filter((r) => r.owner === req.owner && (!code || r.numero_reserva === code))
+                .filter((r) => r.owner === req.owner && (!code || r.numero_reserva.includes(code)))
                 .map(({ owner, quantidade_hospede_adulto, ...r }) => r);
             const pageSize = 200;
             return ok({
