@@ -54,9 +54,10 @@ Enviar em [form.omni.serpro.gov.br](https://form.omni.serpro.gov.br/geral?codigo
 
 ## Registro das tentativas
 
-| Data | Quem | O que foi feito | Resultado | Protocolo |
-|---|---|---|---|---|
-| 20/12/2026 | Weslley | Conta no gov.br de *staging* criada (passos 1 a 3) e login no portal de homologação (passo 4) | Conta de *staging* funciona. O portal nega permissão: falta vínculo com um hotel de teste. Sem menu "Chaves de API". Chamado aberto no Serpro com o texto acima | X |
+| Data | Quem | O que foi feito | Resultado | Protocolo | Print |
+|---|---|---|---|---|---|
+| 20/12/2026 | Weslley | Conta no gov.br de *staging* criada (passos 1 a 3) e login no portal de homologação (passo 4) | Conta de *staging* funciona. O portal nega permissão: falta vínculo com um hotel de teste. Sem menu "Chaves de API". Chamado aberto no Serpro com o texto acima | e-mail enviado em 20/12/2026 para css.serpro@serpro.gov.br, aguardando protocolo | [`fnrh-homologacao-sem-permissao-2026-12-20.png`](fnrh-homologacao-sem-permissao-2026-12-20.png) |
+| 20/12/2026 | Weslley | Tentativa de abrir o chamado pelo formulário da CSS do Serpro | O formulário exige CNPJ, que o grupo não tem. O chamado foi enviado por e-mail para css.serpro@serpro.gov.br às 11:32 | — | — |
 
 Se vier recusa ou não houver resposta até o prazo, esta tabela é a evidência do impeditivo no
 Documento 08. A validação passa a ser contra o simulador, como o RF-059 já prevê e o professor aceitou.
