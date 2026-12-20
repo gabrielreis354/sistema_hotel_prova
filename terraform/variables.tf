@@ -35,8 +35,8 @@ variable "instance_profile_name" {
     Instance profile do nó. No AWS Academy Learner Lab não dá para criar role nem
     instance profile: o lab já traz a LabInstanceProfile, ligada à LabRole.
   EOT
-  type    = string
-  default = "LabInstanceProfile"
+  type        = string
+  default     = "LabInstanceProfile"
 }
 
 variable "root_volume_gb" {

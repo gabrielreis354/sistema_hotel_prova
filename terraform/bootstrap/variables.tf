@@ -10,7 +10,7 @@ variable "state_bucket_name" {
 }
 
 variable "services" {
-  type    = list(string)
+  type = list(string)
   # Sem o b2b-service: o domínio B2B fica no core-service (ADR-012, 26/11/2026).
   default = ["core-service", "analytics-service"]
 }
