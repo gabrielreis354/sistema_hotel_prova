@@ -406,4 +406,28 @@ describe('regressões do qa-redteam', () => {
         const { submission } = await queued(hotelA, { userId: user.id, due: false });
         expect(submission).toMatchObject({ status: 'PENDING', requester_user_id: user.id });
     });
+
+    it('🟡-4: a credencial nova devolve à fila a ficha recusada por 403', async () => {
+        const hotel = await setUpHotel('FNRH 403 Retoma');
+        const { submission } = await queued(hotel);
+        sim.failNext('registrar', { status: 403 });
+        await newWorker().runOnce();
+        expect(await reload(submission)).toMatchObject({ status: 'REJECTED', error_code: 'FORBIDDEN' });
+        const renewed = { username: hotel.credential.username, api_key: `nova403-${hotel.tenantId}` };
+        seen.push(renewed.api_key);
+        await saveCredential(hotel, renewed);
+        await newWorker().runOnce();
+        expect((await reload(submission)).status).toBe('SENT');
+    });
+
+    it('🟡-5: saída aceita que não sai há mais de 24 horas conta como CHECKOUT_PENDING', async () => {
+        const hotel = await setUpHotel('FNRH Saída Parada');
+        const { reservation, submission } = await queued(hotel);
+        await newWorker().runOnce();
+        await markCheckOut(reservation, { tenantId: hotel.tenantId, at: new Date(Date.now() - 25 * 3600_000) });
+        expect((await countStaleSubmissions({ tenantId: hotel.tenantId })).CHECKOUT_PENDING).toBe(1);
+        await newWorker().runOnce();
+        expect((await reload(submission)).status).toBe('COMPLETED');
+        expect((await countStaleSubmissions({ tenantId: hotel.tenantId })).CHECKOUT_PENDING).toBe(0);
+    });
 });

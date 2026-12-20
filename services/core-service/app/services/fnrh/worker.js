@@ -134,6 +134,8 @@ export function createFnrhWorker({
      * enviaria uma ficha que outro já pegou (🔴-1 do qa-redteam de 20/12). Sem posse, solta a ficha
      * sem enviar; quem pegar depois consulta o MTur antes, porque `attempts` já passou de 1.
      */
+    // O prazo vem do now() do Postgres e é comparado com o relógio do app: os dois ficam sincronizados
+    // por NTP, e a folga de `timeoutMs` cobre diferença de milissegundos, não de segundos.
     function assertLease(claimed) {
         if (Date.now() + timeoutMs >= new Date(claimed.lease_until).getTime()) throw new LeaseLostError();
     }
