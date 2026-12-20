@@ -85,6 +85,10 @@ Na raiz do repositório, como no cabeçalho do `docker-compose.yml`:
      o `1_preparar` subiu e devolve o backend ao `.env`. Um túnel subido à mão (passado como URL)
      você fecha à mão.
    - Os scripts usam o `BACKEND_HOST_PORT` do `.env`, como o compose.
+   - Os scripts acham o projeto do compose pelo contêiner que publica essa porta (o ensaio sobe
+     com `COMPOSE_PROJECT_NAME=gesway_ensaio`). Um `COMPOSE_PROJECT_NAME` exportado vale mais.
+     O `docker compose exec` que você roda à mão precisa do mesmo nome: o `2_plano_b.sh` já
+     imprime o comando com ele.
 
 ## Durante a demonstração
 
