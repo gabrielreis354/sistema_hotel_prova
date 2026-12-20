@@ -10,6 +10,7 @@
 set -uo pipefail
 source "$(dirname "$0")/_comum.sh"
 cd "$REPO" || exit 1
+projeto_do_compose || exit 1
 
 echo "1/4 Backend no ar?"
 if ! backend_saudavel; then
