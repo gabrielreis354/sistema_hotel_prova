@@ -2,6 +2,7 @@ import { QueryTypes } from 'sequelize';
 import { PRODUCT_CATEGORIES } from '../app/utils/productCategories.js';
 import { ACCOUNT_TYPES, ACCOUNT_STATUSES, ITEM_REASONS, ITEM_ORIGINS } from '../app/utils/accountEnums.js';
 import { PAYMENT_STATUSES } from '../app/utils/paymentEnums.js';
+import { FNRH_ENVIRONMENTS, FNRH_STATUSES } from '../app/utils/fnrhEnums.js';
 
 /**
  * Objetos de banco que o `sequelize.sync()` NÃO gera: extensões, constraints
@@ -72,6 +73,7 @@ export default async function applyDbConstraints(sequelize, { log = () => {} } =
     await applyAccountConstraints(sequelize);
     await applyPaymentAccountConstraints(sequelize);
     await applyPaymentStatusConstraints(sequelize);
+    await applyFnrhConstraints(sequelize);
 
     // Índices únicos PARCIAIS em models paranoid — mesmo mecanismo da EXCLUDE acima,
     // agora para os 8 índices auditados na SPEC-06 (users, room_categories, rooms,
@@ -349,6 +351,41 @@ async function applyPaymentStatusConstraints(sequelize) {
             ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_paid_has_paid_at;
             ALTER TABLE payments ADD  CONSTRAINT payments_paid_has_paid_at
                 CHECK (status <> 'PAID' OR paid_at IS NOT NULL) NOT VALID;
+        END $$;
+    `);
+}
+
+/**
+ * Fila da FNRH (SPEC-12 §5.4, T-12.4): situação e ambiente só da allowlist de
+ * app/utils/fnrhEnums.js. DROP + ADD pelo motivo dos CHECKs de products: a lista muda.
+ * - `fnrh_submissions_sent_has_guest_id`: ficha aceita tem o id do hóspede no MTur, sem o qual
+ *   o check-out não sai.
+ * - `fnrh_submissions_attempts_non_negative`: contador de tentativas.
+ */
+async function applyFnrhConstraints(sequelize) {
+    const list = (values) => values.map((v) => `'${v}'`).join(', ');
+    await sequelize.query(`
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'fnrh_submissions') THEN
+                ALTER TABLE fnrh_submissions DROP CONSTRAINT IF EXISTS fnrh_submissions_status_allowlist;
+                ALTER TABLE fnrh_submissions ADD  CONSTRAINT fnrh_submissions_status_allowlist
+                    CHECK (status IN (${list(FNRH_STATUSES)}));
+                ALTER TABLE fnrh_submissions DROP CONSTRAINT IF EXISTS fnrh_submissions_environment_allowlist;
+                ALTER TABLE fnrh_submissions ADD  CONSTRAINT fnrh_submissions_environment_allowlist
+                    CHECK (environment IN (${list(FNRH_ENVIRONMENTS)}));
+                ALTER TABLE fnrh_submissions DROP CONSTRAINT IF EXISTS fnrh_submissions_sent_has_guest_id;
+                ALTER TABLE fnrh_submissions ADD  CONSTRAINT fnrh_submissions_sent_has_guest_id
+                    CHECK (status NOT IN ('SENT', 'COMPLETED') OR mtur_guest_id IS NOT NULL);
+                ALTER TABLE fnrh_submissions DROP CONSTRAINT IF EXISTS fnrh_submissions_attempts_non_negative;
+                ALTER TABLE fnrh_submissions ADD  CONSTRAINT fnrh_submissions_attempts_non_negative
+                    CHECK (attempts >= 0);
+            END IF;
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'fnrh_stays') THEN
+                ALTER TABLE fnrh_stays DROP CONSTRAINT IF EXISTS fnrh_stays_environment_allowlist;
+                ALTER TABLE fnrh_stays ADD  CONSTRAINT fnrh_stays_environment_allowlist
+                    CHECK (environment IN (${list(FNRH_ENVIRONMENTS)}));
+            END IF;
         END $$;
     `);
 }

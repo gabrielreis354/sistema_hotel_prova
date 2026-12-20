@@ -55,7 +55,10 @@ const TenantModel = sequelize.define(
         cadastur_number: { type: DataTypes.TEXT, allowNull: true },
         cadastur_expires_at: { type: DataTypes.DATEONLY, allowNull: true },
         check_in_time: { type: DataTypes.TEXT, allowNull: true },
-        check_out_time: { type: DataTypes.TEXT, allowNull: true }
+        check_out_time: { type: DataTypes.TEXT, allowNull: true },
+        // Ativação da FNRH pelo ADMIN (SPEC-12 §5.3): só check-ins a partir daqui entram na fila.
+        // Nulo = desligada. Gravar a chave não basta, e ativar não envia check-ins anteriores.
+        fnrh_starts_at: { type: DataTypes.DATE, allowNull: true }
     },
     {
         tableName: 'tenants',

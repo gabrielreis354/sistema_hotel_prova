@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS tenants (
   cadastur_expires_at    DATE,
   check_in_time          TEXT,
   check_out_time         TEXT,
+  -- Ativação da FNRH pelo ADMIN (SPEC-12 §5.3). Nulo = desligada
+  fnrh_starts_at         TIMESTAMPTZ,
   created_at       TIMESTAMPTZ DEFAULT now(),
   updated_at       TIMESTAMPTZ DEFAULT now(),
   CHECK (status IN ('ACTIVE', 'SUSPENDED')),
@@ -572,6 +574,52 @@ CREATE TABLE IF NOT EXISTS contract_installments (
 );
 
 -- =============================================================================
+-- 9e) Fila da FNRH Digital (SPEC-12 §5.2, T-12.4)
+-- Models: app/Models/FnrhStayModel.js e FnrhSubmissionModel.js
+-- Uma estadia por reserva e uma ficha por hóspede. Sem cópia do corpo enviado: o worker
+-- monta na hora (app/services/fnrh/payload.js).
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS fnrh_stays (
+  id                  UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id           UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  reservation_id      UUID NOT NULL REFERENCES reservations(id) ON DELETE CASCADE,
+  environment         TEXT NOT NULL,
+  reservation_number  TEXT NOT NULL,
+  mtur_reservation_id TEXT,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS fnrh_stays_reservation_unique ON fnrh_stays (reservation_id);
+
+CREATE TABLE IF NOT EXISTS fnrh_submissions (
+  id                UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id         UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  stay_id           UUID NOT NULL REFERENCES fnrh_stays(id) ON DELETE CASCADE,
+  guest_id          UUID NOT NULL REFERENCES guests(id),
+  requester_user_id UUID NOT NULL REFERENCES users(id),
+  environment       TEXT NOT NULL,
+  status            TEXT NOT NULL DEFAULT 'PENDING',
+  attempts          INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at   TIMESTAMPTZ,
+  lease_until       TIMESTAMPTZ,
+  error_code        TEXT,
+  error_message     TEXT,
+  mtur_guest_id     TEXT,
+  checked_in_at     TIMESTAMPTZ NOT NULL,
+  checked_out_at    TIMESTAMPTZ,
+  sent_at           TIMESTAMPTZ,
+  completed_at      TIMESTAMPTZ,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS fnrh_submissions_stay_guest_unique ON fnrh_submissions (stay_id, guest_id);
+CREATE INDEX IF NOT EXISTS fnrh_submissions_due            ON fnrh_submissions (environment, next_attempt_at);
+CREATE INDEX IF NOT EXISTS fnrh_submissions_tenant_status  ON fnrh_submissions (tenant_id, status);
+-- Os CHECKs de situação e ambiente vêm de database/applyDbConstraints.js (allowlist que muda).
+
+-- =============================================================================
 -- 10) Índices
 -- =============================================================================
 CREATE INDEX IF NOT EXISTS idx_reservations_tenant_checkin ON reservations (tenant_id, check_in_date);
@@ -600,6 +648,8 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_tenants_updated_at         BEFORE UPDATE ON tenants           FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_users_updated_at           BEFORE UPDATE ON users             FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_tenant_credentials_updated BEFORE UPDATE ON tenant_credentials FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
+CREATE TRIGGER trg_fnrh_stays_updated         BEFORE UPDATE ON fnrh_stays         FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
+CREATE TRIGGER trg_fnrh_submissions_updated   BEFORE UPDATE ON fnrh_submissions   FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_room_categories_updated_at BEFORE UPDATE ON room_categories   FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_rooms_updated_at           BEFORE UPDATE ON rooms             FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_guests_updated_at          BEFORE UPDATE ON guests            FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
