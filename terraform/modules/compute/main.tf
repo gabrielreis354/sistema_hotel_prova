@@ -27,10 +27,9 @@ resource "aws_instance" "node" {
   }
 
   # IMDSv2 obrigatório e hop 1: nenhum pod alcança a credencial do nó.
-  # No Learner Lab a credencial do nó é a da LabRole, que alcança quase todos
-  # os serviços da conta (não é uma role restrita ao ECR e ao bucket). Por isso
-  # o hop 2 fica proibido no lab: um pod com SSRF levaria a conta inteira.
-  # O core-service grava PDF no S3 com credencial própria, nunca pelo IMDS.
+  # Quando o core-service passar a gravar PDF no S3 pela cadeia padrão do SDK,
+  # subir para 2 JUNTO com uma NetworkPolicy de egress que bloqueie
+  # 169.254.169.254/32 para todo pod que não seja o core-service.
   metadata_options {
     http_endpoint               = "enabled"
     http_tokens                 = "required"
