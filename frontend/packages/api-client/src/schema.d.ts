@@ -719,15 +719,20 @@ export interface paths {
                          */
                         cadastur_expires_at?: string | null;
                         /**
-                         * @description Horário de entrada, HH:MM
+                         * @description Horário de entrada, HH:MM. No máximo 3 horas depois do de saída (Portaria MTur 28/2025): senão, 422 HOTEL_TIMES_CLEANING_LIMIT
                          * @example 14:00
                          */
                         check_in_time?: string | null;
                         /**
-                         * @description Horário de saída, HH:MM
+                         * @description Horário de saída, HH:MM. Sem ele, a chegada no dia da saída e o walk-in do dia anterior contam até 12:00
                          * @example 12:00
                          */
                         check_out_time?: string | null;
+                        /**
+                         * @description Regra e valores de entrada antecipada e saída tardia, mostrados na página pública. Só se cobra o que foi informado antes (Portaria MTur 28/2025)
+                         * @example Entrada antecipada e saída até 18h: meia diária, conforme disponibilidade
+                         */
+                        off_hours_policy?: string | null;
                     };
                 };
             };
@@ -761,6 +766,15 @@ export interface paths {
                 };
                 /** @description Hotel não encontrado */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description HOTEL_TIMES_CLEANING_LIMIT: entrada mais de 3 horas depois da saída */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2269,6 +2283,8 @@ export interface paths {
                         check_out_date: string;
                         /** @description Quartos adicionais vinculados na mesma transação */
                         extra_room_ids?: string[];
+                        /** @description Walk-in de madrugada (SPEC-12, CA-12.av): confirma a entrada com a data de ontem, aceita só antes do horário de saída do hotel. A noite de ontem entra no total */
+                        confirm_previous_day?: boolean;
                     };
                 };
             };
@@ -2309,7 +2325,7 @@ export interface paths {
                         "application/json": components["schemas"]["RoomOccupied"];
                     };
                 };
-                /** @description Entrada anterior a hoje no horário de Brasília (code CHECK_IN_IN_PAST; hoje vale, é o walk-in), ou categoria do quarto sem preço definido (sem code) */
+                /** @description Entrada anterior a hoje no horário de Brasília (code CHECK_IN_IN_PAST; hoje vale, é o walk-in). Entrada de ontem antes do horário de saída do hotel sem confirm_previous_day: code PREVIOUS_DAY_CONFIRMATION_REQUIRED. Ou categoria do quarto sem preço definido (sem code) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -2544,7 +2560,7 @@ export interface paths {
         get?: never;
         /**
          * Realiza check-in (PENDING ou CONFIRMED → CHECKED_IN; ocupa o(s) quarto(s))
-         * @description Abre a conta da suíte (ROOM, cobrando diária, no quarto principal) na mesma transação; se a reserva já tem conta de diária, ela é reaproveitada. Falha na conta desfaz o check-in (T-04.6, D-58). A conta aparece em GET /reservations/{id}/accounts.
+         * @description Abre a conta da suíte (ROOM, cobrando diária, no quarto principal) na mesma transação; se a reserva já tem conta de diária, ela é reaproveitada. Falha na conta desfaz o check-in (T-04.6, D-58). A conta aparece em GET /reservations/{id}/accounts. No dia da entrada, antes do horário de entrada cadastrado pelo hotel, exige off_hours (SPEC-12, CA-12.u).
          */
         put: {
             parameters: {
@@ -2555,7 +2571,13 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        off_hours?: components["schemas"]["OffHoursDecision"];
+                    };
+                };
+            };
             responses: {
                 /** @description Status alterado para CHECKED_IN */
                 200: {
@@ -2564,6 +2586,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Reservation"];
+                    };
+                };
+                /** @description off_hours malformado */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
                     };
                 };
                 /** @description Reserva ou quarto não encontrado */
@@ -2584,7 +2615,7 @@ export interface paths {
                         "application/json": components["schemas"]["RoomError"];
                     };
                 };
-                /** @description Check-in não permitido no status atual, ou fora da janela de datas (regra de 15/11/2026): code CHECK_IN_TOO_EARLY quando a data de entrada ainda não chegou; code RESERVATION_EXPIRED quando a data de saída já chegou (cancele a reserva). "Hoje" é contado no horário de Brasília. Reserva e quartos não mudam. */
+                /** @description Code EARLY_CHECK_IN_DECISION_REQUIRED: antes do horário de entrada, sem off_hours. Ou check-in não permitido no status atual, ou fora da janela de datas (regra de 15/11/2026): code CHECK_IN_TOO_EARLY quando a data de entrada ainda não chegou; code RESERVATION_EXPIRED quando a data de saída já passou ou, no dia da saída, depois do horário de saída do hotel (12:00 sem horário cadastrado; SPEC-12, CA-12.t) — cancele a reserva. "Hoje" é contado no horário de Brasília. Reserva e quartos não mudam. */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -2614,7 +2645,7 @@ export interface paths {
         get?: never;
         /**
          * Realiza check-out (CHECKED_IN → CHECKED_OUT; quarto(s) vão para CLEANING)
-         * @description Fecha as contas abertas da reserva na mesma transação (D-36).
+         * @description Fecha as contas abertas da reserva na mesma transação (D-36). Depois do horário de saída cadastrado pelo hotel, exige off_hours; a cobrança entra na conta da estadia antes de ela fechar (SPEC-12, CA-12.u).
          */
         put: {
             parameters: {
@@ -2625,7 +2656,13 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        off_hours?: components["schemas"]["OffHoursDecision"];
+                    };
+                };
+            };
             responses: {
                 /** @description Status alterado para CHECKED_OUT */
                 200: {
@@ -2634,6 +2671,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Reservation"];
+                    };
+                };
+                /** @description off_hours malformado */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
                     };
                 };
                 /** @description Reserva ou quarto não encontrado */
@@ -2645,13 +2691,13 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Check-out só possível quando status for CHECKED_IN */
+                /** @description Status não é CHECKED_IN (sem code), saída tardia sem decisão (LATE_CHECK_OUT_DECISION_REQUIRED) ou cobrança sem conta aberta (NO_OPEN_STAY_ACCOUNT) */
                 422: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["CheckOutError"];
                     };
                 };
             };
@@ -5217,15 +5263,20 @@ export interface components {
              */
             cadastur_expires_at?: string | null;
             /**
-             * @description Horário de entrada, HH:MM
+             * @description Horário de entrada, HH:MM. No máximo 3 horas depois do de saída (Portaria MTur 28/2025): senão, 422 HOTEL_TIMES_CLEANING_LIMIT
              * @example 14:00
              */
             check_in_time?: string | null;
             /**
-             * @description Horário de saída, HH:MM
+             * @description Horário de saída, HH:MM. Sem ele, a chegada no dia da saída e o walk-in do dia anterior contam até 12:00
              * @example 12:00
              */
             check_out_time?: string | null;
+            /**
+             * @description Regra e valores de entrada antecipada e saída tardia, mostrados na página pública. Só se cobra o que foi informado antes (Portaria MTur 28/2025)
+             * @example Entrada antecipada e saída até 18h: meia diária, conforme disponibilidade
+             */
+            off_hours_policy?: string | null;
             /**
              * @description MISSING: falta número ou validade; EXPIRING: vence em até 30 dias
              * @enum {string}
@@ -5622,17 +5673,40 @@ export interface components {
             /** @description Só no 400 INVALID_INPUT */
             errors?: string[];
         };
-        /** @description 422 do check-in. Com code: fora da janela de datas (regra de 15/11/2026) — CHECK_IN_TOO_EARLY (a entrada ainda não chegou) ou RESERVATION_EXPIRED (a saída é hoje ou já passou; cancele a reserva). Sem code: o status atual não permite o check-in. */
+        /** @description 422 do check-in. Com code: fora da janela de datas (regra de 15/11/2026) — CHECK_IN_TOO_EARLY (a entrada ainda não chegou) ou RESERVATION_EXPIRED (a saída já passou; no dia da saída, só depois do horário de saída do hotel, ou 12:00 sem horário cadastrado — SPEC-12, CA-12.t). Sem code: o status atual não permite o check-in. */
         CheckInError: {
             error: string;
             /** @enum {string} */
-            code?: "CHECK_IN_TOO_EARLY" | "RESERVATION_EXPIRED";
+            code?: "CHECK_IN_TOO_EARLY" | "RESERVATION_EXPIRED" | "EARLY_CHECK_IN_DECISION_REQUIRED";
+            /**
+             * @description Só no EARLY_CHECK_IN_DECISION_REQUIRED: o horário de entrada do hotel
+             * @example 14:00
+             */
+            scheduled_time?: string;
         };
-        /** @description 422 da criação e da troca de datas. Com code CHECK_IN_IN_PAST: a entrada é anterior a hoje, contado no horário de Brasília (SPEC-11, CA-11.f). Sem code: a categoria do quarto não tem preço definido (na criação, e no PUT quando o quarto ou as datas mudam e o total é recalculado). */
+        /** @description Entrada antes do horário ou saída depois (SPEC-12, CA-12.u; Portaria MTur 28/2025). Só é pedida quando o hotel cadastrou o horário e a política (off_hours_policy): sem política informada ao hóspede, não há o que cobrar. CHARGE lança o valor na conta da estadia; WAIVE só registra. Nos dois casos fica quem decidiu. O total da reserva não muda. */
+        OffHoursDecision: {
+            /** @enum {string} */
+            decision: "CHARGE" | "WAIVE";
+            /**
+             * @description Obrigatório com CHARGE (positivo, até 2 casas); proibido com WAIVE
+             * @example 50
+             */
+            amount?: number;
+        };
+        /** @description 422 do check-out. Code LATE_CHECK_OUT_DECISION_REQUIRED: depois do horário de saída do hotel, reenvie com off_hours. Code NO_OPEN_STAY_ACCOUNT: cobrar sem conta da estadia aberta. Sem code: o status não é CHECKED_IN. */
+        CheckOutError: {
+            error: string;
+            /** @enum {string} */
+            code?: "LATE_CHECK_OUT_DECISION_REQUIRED" | "NO_OPEN_STAY_ACCOUNT";
+            /** @example 12:00 */
+            scheduled_time?: string;
+        };
+        /** @description 422 da criação e da troca de datas. Com code CHECK_IN_IN_PAST: a entrada é anterior a hoje, contado no horário de Brasília (SPEC-11, CA-11.f). Com code PREVIOUS_DAY_CONFIRMATION_REQUIRED (só na criação): entrada de ontem antes do horário de saída do hotel, o walk-in de madrugada (SPEC-12, CA-12.av); reenvie com confirm_previous_day: true. Sem code: a categoria do quarto não tem preço definido (na criação, e no PUT quando o quarto ou as datas mudam e o total é recalculado). */
         ReservationDateError: {
             error: string;
             /** @enum {string} */
-            code?: "CHECK_IN_IN_PAST";
+            code?: "CHECK_IN_IN_PAST" | "PREVIOUS_DAY_CONFIRMATION_REQUIRED";
         };
         /** @description Quarto ocupado no período. room_ids vem quando a checagem da aplicação acha o conflito; numa corrida barrada pelo banco (EXCLUDE), só error. */
         RoomOccupied: {
@@ -5920,6 +5994,12 @@ export interface components {
             subdomain?: string;
             /** @example 30 */
             deposit_percent?: number;
+            /** @example 14:00 */
+            check_in_time?: string | null;
+            /** @example 12:00 */
+            check_out_time?: string | null;
+            /** @description Entrada antecipada e saída tardia (Portaria MTur 28/2025) */
+            off_hours_policy?: string | null;
         };
         /** @description GET /public/{subdomain}/availability */
         PublicAvailability: {

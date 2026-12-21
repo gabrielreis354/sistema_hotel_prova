@@ -77,5 +77,12 @@ describe('checkInWindow — o check-in só abre dentro do período (regra de 15/
   it('entrada amanhã → cedo demais', () => expect(checkInWindow('2026-11-16', '2026-11-18', hoje)).toBe('TOO_EARLY'));
   it('saída hoje → vencida (não sobra noite)', () => expect(checkInWindow('2026-11-13', '2026-11-15', hoje)).toBe('EXPIRED'));
   it('saída em setembro → vencida', () => expect(checkInWindow('2026-09-10', '2026-09-12', hoje)).toBe('EXPIRED'));
+  // SPEC-12, CA-12.t: chegada de madrugada no dia da saída, até o horário de saída.
+  it('saída hoje, 01:30 com saída às 12:00 → aberta', () =>
+    expect(checkInWindow('2026-11-14', '2026-11-15', hoje, { time: '01:30', checkOutTime: '12:00' })).toBe('OPEN'));
+  it('saída hoje, 12:00 em ponto → vencida', () =>
+    expect(checkInWindow('2026-11-14', '2026-11-15', hoje, { time: '12:00', checkOutTime: '12:00' })).toBe('EXPIRED'));
+  it('saída ontem, mesmo de madrugada → vencida', () =>
+    expect(checkInWindow('2026-11-13', '2026-11-14', hoje, { time: '01:30', checkOutTime: '12:00' })).toBe('EXPIRED'));
 });
 

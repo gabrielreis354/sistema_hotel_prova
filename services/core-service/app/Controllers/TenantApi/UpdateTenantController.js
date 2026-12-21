@@ -1,6 +1,7 @@
 import TenantModel from '../../Models/TenantModel.js';
 import { parseHotelProfile, presentTenant, reconcileCityCode } from '../../utils/hotelProfile.js';
 import { logError } from '../../utils/logError.js';
+import { cleaningGapError } from '../../utils/hotelSchedule.js';
 
 /**
  * PUT /tenants/me
@@ -37,6 +38,14 @@ export default async function UpdateTenantController(request, response) {
         if (profile.error) return response.status(400).json({ error: profile.error });
         const reconciled = reconcileCityCode(tenant, profile.values);
         if (reconciled.error) return response.status(400).json({ error: reconciled.error });
+        // O par vale junto: o horário que não veio no corpo é o que já está gravado. Só confere
+        // quando algum horário vem no corpo: um par antigo fora da regra não trava a troca do
+        // endereço (🟡-4 do qa-redteam de 21/12).
+        if (reconciled.values.check_in_time !== undefined || reconciled.values.check_out_time !== undefined) {
+            const times = { check_in_time: tenant.check_in_time, check_out_time: tenant.check_out_time, ...reconciled.values };
+            const gap = cleaningGapError(times.check_in_time, times.check_out_time);
+            if (gap) return response.status(422).json(gap);
+        }
 
         if (name !== undefined)            tenant.name = name.trim();
         if (legal_id !== undefined)        tenant.legal_id = legal_id;

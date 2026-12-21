@@ -150,6 +150,18 @@ describe('transitionReservation — 422 da máquina de estados', () => {
     });
   });
 
+  it('422 de fora do horário do hotel diz o motivo, sem culpar outro atendimento (SPEC-12, CA-12.u)', async () => {
+    api.PUT.mockResolvedValue(reply(422, { code: 'LATE_CHECK_OUT_DECISION_REQUIRED', scheduled_time: '12:00', error: 'x' }));
+    await expect(transitionReservation('res1', 'check-out')).rejects.toMatchObject({
+      status: 422,
+      message: 'A saída é depois do horário do hotel (12:00). A decisão de cobrar a saída tardia ainda não está nesta tela.',
+    });
+    api.PUT.mockResolvedValue(reply(422, { code: 'EARLY_CHECK_IN_DECISION_REQUIRED', scheduled_time: '14:00', error: 'x' }));
+    await expect(transitionReservation('res1', 'check-in')).rejects.toMatchObject({
+      message: expect.stringContaining('antes do horário do hotel (14:00)'),
+    });
+  });
+
   it('chama o endpoint dedicado de cada ação — nunca PUT /reservations/{id}', async () => {
     api.PUT.mockResolvedValue(reply(200, { id: 'res1' }));
     await transitionReservation('res1', 'check-in');
