@@ -1,7 +1,7 @@
 # SPEC-12 — Obrigações legais do hotel
 
 **Prioridade:** 🔴 Crítica. São deveres que a lei impõe ao hotel que usa o sistema
-**Estado:** 🟡 Proposta, aguarda aprovação do grupo (§3 tem 17 decisões: as 8 originais, quatro delas reescritas, e 9 novas)
+**Estado:** 🟢 Aprovada pelos três em 20/12/2026, nos comentários do [#247](https://github.com/gabrielreis354/sistema_hotel_prova/pull/247). A D-13 foi aprovada com condição (§3)
 **Responsável:** Gabriel (backend), Sirlande (telas), Weslley (registros de acesso, dados da nota, segredo na nuvem)
 **Criado em:** 15/12/2026 · **Revisado em:** 16/12/2026, depois do [`qa-redteam`](../qa/redteam_spec12_16dez2026.md), e em 21/12/2026, com a norma da diária e a T-12.2 entregue
 **Origem:** Documento 02 v1.7, RF-059 a RF-065; Documento 08 v1.6, T-12.0 a T-12.7
@@ -34,9 +34,15 @@ O hotel cumpre as obrigações **sem trabalho extra no balcão e sem que uma fal
 recepção**. A integração com a FNRH fica pronta pelo manual: passar do simulador para a API real
 é trocar configuração, sem mudar código.
 
-## 3. Decisões para o grupo aprovar
+## 3. Decisões do grupo
 
-✏️ reescrita e 🆕 nova, na revisão de 16/12. Tudo aqui é **proposta** até o grupo aprovar.
+✏️ reescrita e 🆕 nova, na revisão de 16/12. **Aprovadas em 20/12/2026** por Gabriel, Weslley e Sirlande.
+
+**Resultado da D-13:** a T-12.8 entra. O PWA (T-05.14) fica, desde que o ponto de controle feche a redistribuição das
+tarefas de tela, com nome e sprint. Se a conta não fechar, o PWA sai, como o item 1 da ordem de corte do Documento 08.
+
+**Revisão do schema:** quem mexer no `db/schema.sql` ou nos Models marca Sirlande no PR. Esse trabalho ainda não está
+estimado na §7 e entra na conta da margem na próxima versão do Documento 08.
 
 | # | Pergunta | Proposta | Motivo |
 |---|---|---|---|
@@ -52,7 +58,7 @@ recepção**. A integração com a FNRH fica pronta pelo manual: passar do simul
 | D-10 🆕 | Reserva-bloco de evento (B2B) | A recepção cadastra os hóspedes **por quarto**. O representante da empresa só vira hóspede se a recepção confirmar que ele se hospeda | O titular do bloco é o representante. Sem a regra, iria ao governo uma ficha só, talvez de quem nem se hospedou |
 | D-11 🆕 | Quem conta como responsável pelo menor | Pai, mãe, tutor, guardião ou curador, com o documento conferido. Outro adulto, inclusive avós e tios sem guarda, precisa de autorização | O ECA (art. 82) e a portaria (art. 37) falam em pais ou responsável. O alcance para avós e tios é conferido na T-12.6 |
 | D-12 🆕 | Esperar antes de enviar? | **Sim, 15 minutos** depois do check-in | Check-in na linha errada viraria ficha oficial em segundos, e a API só cancela reserva ainda não iniciada |
-| D-13 🆕 | O PIX por hotel (T-12.8) entra? O que sai? | Entra **se o PWA (T-05.14) sair**. Senão, um único hotel usa PIX real, o sistema recusa cobrança dos demais e a limitação é registrada | A margem já está abaixo do limite do grupo (§7.1) |
+| D-13 🆕 | O PIX por hotel (T-12.8) entra? O que sai? | **Aprovada com condição, ver acima.** Proposta original: entra **se o PWA (T-05.14) sair**. Senão, um único hotel usa PIX real, o sistema recusa cobrança dos demais e a limitação é registrada | A margem já está abaixo do limite do grupo (§7.1) |
 | D-14 🆕 | A recepção vê os dados fiscais do hotel? | **Sim, só leitura.** Alterar e ver credenciais é só do `ADMIN` | Precisa deles em recibo, e são dados da empresa. O código já faz assim |
 | D-15 🆕 | CPF de usuário excluído | Guardado até a última ficha que ele registrou terminar, e então apagado. Nome e id ficam, para a trilha | Hoje a exclusão é lógica e o CPF fica para sempre. Se a lei pedir prazo maior, a T-12.6 ajusta |
 | D-16 🆕 | Registrar quem trocou uma credencial? | **Sim:** quem, quando, provedor, ambiente e ação, nunca o valor. No PIX, os outros `ADMIN` são avisados | Trocar a conta do PIX desvia o dinheiro do hotel |
@@ -273,7 +279,7 @@ demonstração não parar.
 | T-12.1 | Estudo da API ✅ e credencial de homologação | Gabriel · Weslley | S15 | 3 | n |
 | T-05.8 | Hotel, usuários, credencial cifrada e aviso do Cadastur. API ✅, telas pendentes | Gabriel · Sirlande | S16–S17 | 13 | a, b, d, r |
 | T-12.4 A | Cliente, simulador, fila e worker, provados com dados de teste gravados no banco. ✅ #259 | Gabriel | S17–S18 | 16 com a B | e, f, h, i, j, l, m, al, ap |
-| T-12.8 | PIX por hotel, usando o mesmo cofre (depende da D-13) | Gabriel · Weslley | S18–S19 | 5 | aa–ac, af, ag, aq, ar |
+| T-12.8 | PIX por hotel, usando o mesmo cofre (liberada pela D-13) | Gabriel · Weslley | S18–S19 | 5 | aa–ac, af, ag, aq, ar |
 | T-12.2 | Horários, janela do check-in e diária (Portaria MTur 28/2025). API ✅ #261, telas pendentes | Gabriel | S18 | 3 | s, t, u, av |
 | T-12.7 | Registros de acesso, com o ajuste do nginx e do Express | Weslley | S17 | 2 | y, z |
 | T-05.10 | Ficha completa e acompanhantes | Gabriel · Sirlande | S20–S22 | 7 | c, ad, an |
@@ -297,7 +303,7 @@ a revisão de 16/12 acrescentou, e a T-12.8 (5, nova). São estimativas desta SP
 | Com esta SPEC, sem a T-12.8 e sem o PWA | ~176 | 136 | 23% |
 
 **O limite do grupo é 30%, e nenhuma combinação acima o atinge.** A SPEC-12 é obrigação legal e não se corta
-(Documento 08), então o resto do corte precisa sair de outras tarefas. O grupo decide isso junto com a D-13.
+(Documento 08), então o resto do corte precisa sair de outras tarefas. O grupo decide isso no ponto de controle.
 
 Cada tarefa é dividida em PRs de até 3 dias, com `qa-redteam` antes do merge.
 
