@@ -1,28 +1,29 @@
 import AccountItemModel from '../Models/AccountItemModel.js';
 import ReservationOffHoursModel from '../Models/ReservationOffHoursModel.js';
 import { OFF_HOURS_DECISIONS, OFF_HOURS_KINDS } from './offHoursEnums.js';
+import { MAX_PRICE } from './productValidation.js';
 
 export { OFF_HOURS_DECISIONS, OFF_HOURS_KINDS };
 
 /**
  * Entrada antecipada e saída tardia (SPEC-12, CA-12.u, D-5, D-6; Portaria MTur 28/2025).
  *
- * Só conta quando o hotel CADASTROU o horário correspondente: a portaria só permite cobrar o que
- * foi informado antes ao hóspede, e o padrão de 12:00 (hotelSchedule.js) serve só para estender a
- * chegada. Sem horário cadastrado, check-in e check-out seguem como antes.
+ * Só conta quando o hotel CADASTROU o horário correspondente E a política (off_hours_policy): a
+ * portaria só permite cobrar o que foi informado antes ao hóspede, e é a política, mostrada na
+ * página pública, que o informa (🟡-1 e 🟡-2 do qa-redteam de 21/12). O padrão de 12:00
+ * (hotelSchedule.js) serve só para estender a chegada. Sem os dois, check-in e check-out seguem
+ * como antes — inclusive para quem já gravou horário pelo Swagger antes desta regra.
  *
  * Datas 'YYYY-MM-DD' e horas 'HH:MM', comparadas como texto. `now` vem de nowInHotel().
  */
-const MAX_AMOUNT = 99_999_999.99;
-
 /** Check-in no dia da entrada, antes do horário de entrada do hotel. */
 export function isEarlyCheckIn(reservation, tenant, now) {
-    return Boolean(tenant?.check_in_time) && now.date === reservation.check_in_date && now.time < tenant.check_in_time;
+    return Boolean(tenant?.check_in_time && tenant.off_hours_policy) && now.date === reservation.check_in_date && now.time < tenant.check_in_time;
 }
 
 /** Check-out depois do horário de saída do dia da saída, ou num dia depois dele. */
 export function isLateCheckOut(reservation, tenant, now) {
-    if (!tenant?.check_out_time) return false;
+    if (!tenant?.check_out_time || !tenant.off_hours_policy) return false;
     if (now.date > reservation.check_out_date) return true;
     return now.date === reservation.check_out_date && now.time > tenant.check_out_time;
 }
@@ -44,7 +45,7 @@ export function parseOffHoursDecision(raw) {
     }
     // Número, não texto: o valor vai para a conta do hóspede.
     const cents = Math.round(amount * 100);
-    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT || Math.abs(cents - amount * 100) > 1e-6) {
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || amount > MAX_PRICE || Math.abs(cents - amount * 100) > 1e-6) {
         return { error: 'off_hours.amount deve ser um valor positivo com até 2 casas decimais' };
     }
     return { value: { decision, amount: cents / 100 } };

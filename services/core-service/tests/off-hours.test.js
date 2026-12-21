@@ -27,9 +27,10 @@ let numero = 500;
 const at = (instant) => vi.setSystemTime(instant);
 const auth = () => ({ Authorization: `Bearer ${hotel.jwt}` });
 const step = (id, s, body) => request(app).put(`/reservations/${id}/${s}`).set(auth()).send(body ?? {});
-const horarios = (checkIn, checkOut) => sequelize.query(
-    'UPDATE tenants SET check_in_time = :checkIn, check_out_time = :checkOut WHERE id = :id',
-    { replacements: { checkIn, checkOut, id: hotel.tenantId } },
+const POLITICA = 'Entrada antecipada e saída até 18h: meia diária, conforme disponibilidade.';
+const horarios = (checkIn, checkOut, policy = POLITICA) => sequelize.query(
+    'UPDATE tenants SET check_in_time = :checkIn, check_out_time = :checkOut, off_hours_policy = :policy WHERE id = :id',
+    { replacements: { checkIn, checkOut, policy, id: hotel.tenantId } },
 );
 
 /** Reserva de 15 a 16/12, criada no dia 15. */
@@ -71,13 +72,15 @@ afterAll(() => vi.useRealTimers());
 
 describe('regras puras', () => {
     const r = { check_in_date: '2026-12-15', check_out_date: '2026-12-16' };
-    const hotelCom = { check_in_time: '14:00', check_out_time: '12:00' };
+    const hotelCom = { check_in_time: '14:00', check_out_time: '12:00', off_hours_policy: 'meia diária' };
 
     it('entrada antecipada: só no dia da entrada, antes do horário cadastrado', () => {
         expect(isEarlyCheckIn(r, hotelCom, { date: '2026-12-15', time: '13:59' })).toBe(true);
         expect(isEarlyCheckIn(r, hotelCom, { date: '2026-12-15', time: '14:00' })).toBe(false);
         expect(isEarlyCheckIn(r, hotelCom, { date: '2026-12-16', time: '01:30' })).toBe(false); // chegada atrasada
-        expect(isEarlyCheckIn(r, { check_in_time: null }, { date: '2026-12-15', time: '08:00' })).toBe(false);
+        expect(isEarlyCheckIn(r, { check_in_time: null, off_hours_policy: 'x' }, { date: '2026-12-15', time: '08:00' })).toBe(false);
+        // Sem política informada ao hóspede não há o que cobrar (Portaria MTur 28/2025).
+        expect(isEarlyCheckIn(r, { ...hotelCom, off_hours_policy: null }, { date: '2026-12-15', time: '08:00' })).toBe(false);
     });
 
     it('saída tardia: depois do horário no dia da saída, ou em qualquer dia depois', () => {
@@ -86,7 +89,8 @@ describe('regras puras', () => {
         expect(isLateCheckOut(r, hotelCom, { date: '2026-12-17', time: '08:00' })).toBe(true);
         expect(isLateCheckOut(r, hotelCom, { date: '2026-12-15', time: '20:00' })).toBe(false);
         // Sem horário cadastrado não há o que cobrar: o padrão de 12:00 só estende a chegada.
-        expect(isLateCheckOut(r, { check_out_time: null }, { date: '2026-12-17', time: '08:00' })).toBe(false);
+        expect(isLateCheckOut(r, { check_out_time: null, off_hours_policy: 'x' }, { date: '2026-12-17', time: '08:00' })).toBe(false);
+        expect(isLateCheckOut(r, { ...hotelCom, off_hours_policy: null }, { date: '2026-12-17', time: '08:00' })).toBe(false);
     });
 
     it.each([
@@ -157,6 +161,20 @@ describe('entrada antes do horário', () => {
         const res = await step(r.id, 'check-in', { off_hours: { decision: 'CHARGE', amount: '50' } });
         expect(res.status).toBe(400);
         expect((await request(app).get(`/reservations/${r.id}`).set(auth())).body.status).toBe('PENDING');
+    });
+
+    it('hotel com horário mas sem política: nada a cobrar, check-in e check-out como antes (🟡-1 e 🟡-2)', async () => {
+        await horarios('14:00', '12:00', null);
+        try {
+            const r = await reserva();
+            at(DIA_15_10H);
+            expect((await step(r.id, 'check-in')).status).toBe(200);
+            at(DIA_16_13H);
+            expect((await step(r.id, 'check-out')).status).toBe(200);
+            expect(await decisoes(r.id)).toEqual([]);
+        } finally {
+            await horarios('14:00', '12:00');
+        }
     });
 
     it('hotel sem horário de entrada cadastrado: check-in como antes', async () => {

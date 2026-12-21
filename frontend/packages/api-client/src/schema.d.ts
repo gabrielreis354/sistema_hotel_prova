@@ -5684,7 +5684,7 @@ export interface components {
              */
             scheduled_time?: string;
         };
-        /** @description Entrada antes do horário ou saída depois (SPEC-12, CA-12.u; Portaria MTur 28/2025). Só é pedida quando o hotel cadastrou o horário. CHARGE lança o valor na conta da estadia; WAIVE só registra. Nos dois casos fica quem decidiu. O total da reserva não muda. */
+        /** @description Entrada antes do horário ou saída depois (SPEC-12, CA-12.u; Portaria MTur 28/2025). Só é pedida quando o hotel cadastrou o horário e a política (off_hours_policy): sem política informada ao hóspede, não há o que cobrar. CHARGE lança o valor na conta da estadia; WAIVE só registra. Nos dois casos fica quem decidiu. O total da reserva não muda. */
         OffHoursDecision: {
             /** @enum {string} */
             decision: "CHARGE" | "WAIVE";

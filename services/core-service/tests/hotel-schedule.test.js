@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
+import sequelize from '../database/connections/sequelize.js';
 import { createApp } from './helpers/createApp.js';
 import { truncateAll } from './helpers/db.js';
 import { registerAndLogin } from './helpers/auth.js';
@@ -63,6 +64,16 @@ describe('PUT /tenants/me com os horários', () => {
         expect(res.status).toBe(422);
         expect(res.body.error).toContain('3 horas');
         expect((await put({ check_out_time: '11:00' })).status).toBe(200);
+    });
+
+    it('par antigo fora da regra não trava a troca de outro campo (🟡-4)', async () => {
+        await sequelize.query("UPDATE tenants SET check_in_time = '16:00', check_out_time = '11:00' WHERE id = :id", { replacements: { id: hotel.tenantId } });
+        try {
+            expect((await put({ city: 'Atibaia' })).status).toBe(200);
+            expect((await put({ check_in_time: '16:00' })).status).toBe(422);
+        } finally {
+            await sequelize.query("UPDATE tenants SET check_in_time = '14:00', check_out_time = '11:00' WHERE id = :id", { replacements: { id: hotel.tenantId } });
+        }
     });
 
     it('grava a política de entrada antecipada e saída tardia, até 500 caracteres', async () => {

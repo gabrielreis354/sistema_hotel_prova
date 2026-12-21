@@ -39,7 +39,7 @@ export default async function CheckOutController(request, response) {
         }
 
         // Depois do horário de saída (SPEC-12, CA-12.u, D-6): avisa e a recepção decide se cobra.
-        const tenant = await TenantModel.findOne({ where: { id: tenantId }, attributes: ['check_out_time'], transaction });
+        const tenant = await TenantModel.findOne({ where: { id: tenantId }, attributes: ['check_out_time', 'off_hours_policy'], transaction });
         const late = isLateCheckOut(reservation, tenant, nowInHotel());
         if (late && !offHours.value) {
             return await fail(422, offHoursDecisionRequiredError(OFF_HOURS_KINDS.LATE_CHECK_OUT, tenant.check_out_time));

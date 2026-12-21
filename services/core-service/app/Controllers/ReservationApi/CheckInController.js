@@ -52,7 +52,7 @@ export default async function CheckInController(request, response) {
 
         // Datas antes dos quartos: reserva vencida ou adiantada não chega a travar quarto. No dia
         // da saída, a chegada vale até o horário de saída do hotel (SPEC-12, CA-12.t).
-        const tenant = await TenantModel.findOne({ where: { id: tenantId }, attributes: ['check_in_time', 'check_out_time'], transaction });
+        const tenant = await TenantModel.findOne({ where: { id: tenantId }, attributes: ['check_in_time', 'check_out_time', 'off_hours_policy'], transaction });
         const now = nowInHotel();
         const today = now.date;
         const checkOutTime = effectiveCheckOutTime(tenant);
