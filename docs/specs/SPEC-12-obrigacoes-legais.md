@@ -3,7 +3,7 @@
 **Prioridade:** 🔴 Crítica. São deveres que a lei impõe ao hotel que usa o sistema
 **Estado:** 🟡 Proposta, aguarda aprovação do grupo (§3 tem 17 decisões: as 8 originais, quatro delas reescritas, e 9 novas)
 **Responsável:** Gabriel (backend), Sirlande (telas), Weslley (registros de acesso, dados da nota, segredo na nuvem)
-**Criado em:** 15/12/2026 · **Revisado em:** 16/12/2026, depois do [`qa-redteam`](../qa/redteam_spec12_16dez2026.md)
+**Criado em:** 15/12/2026 · **Revisado em:** 16/12/2026, depois do [`qa-redteam`](../qa/redteam_spec12_16dez2026.md), e em 21/12/2026, com a norma da diária e a T-12.2 entregue
 **Origem:** Documento 02 v1.7, RF-059 a RF-065; Documento 08 v1.6, T-12.0 a T-12.7
 **Base técnica:** [`docs/referencias/fnrh/`](../referencias/fnrh/README.md), com o manual da API v2 e a Portaria MTur 41/2025
 
@@ -225,10 +225,26 @@ ficha do simulador nunca vai ao governo.
 - **CA-12.r** O `ADMIN` vê o aviso a partir de 30 dias antes do vencimento e depois de vencido. O aviso não bloqueia a operação.
 
 ### Horários e diária (RF-062)
-- **CA-12.s** O hotel define os horários de entrada e saída, e a página pública os mostra. O cálculo usa o horário de Brasília (§4).
-- **CA-12.t** A chegada de madrugada no dia da saída é aceita até o horário de saída. Hoje ela cai em `RESERVATION_EXPIRED`.
-- **CA-12.u** Entrada antecipada e saída atrasada avisam e não cobram sozinhas. O total das reservas existentes não muda, e fica registrado quem decidiu cobrar ou não.
-- **CA-12.av** Até o horário de saída, quem chega sem reserva pode entrar com a data do dia anterior, com confirmação da recepção. Depois dele, a entrada no passado continua recusada.
+
+**Norma:** a Lei 11.771/2008, art. 23, §6º (incluído pela Lei 14.978/2024), foi regulamentada pela **Portaria MTur
+28/2025**, publicada em 17/09/2025 e em vigor desde 15/12/2025:
+- a diária é de 24 horas, e até 3 delas podem ir para a limpeza, então o hóspede fica no mínimo 21 horas;
+- cada hotel define os próprios horários e os informa antes da contratação;
+- entrada antecipada e saída tardia só podem ser cobradas se o valor e a regra foram informados antes.
+
+Fonte: [guia do Ministério do Turismo](https://www.gov.br/turismo/pt-br/assuntos/noticias/ministerio-do-turismo-explica-novas-regras-de-entrada-e-saida-em-meios-de-hospedagem),
+conferido em 21/12/2026. Um [artigo da Conjur de 01/04/2026](https://conjur.com.br/2026-abr-01/a-ilegalidade-e-a-inconstitucionalidade-da-portaria-mtur-no-28-2025-analise-a-luz-do-decreto-no-7-381-2010-e-do-principio-da-legalidade/)
+questiona a legalidade da portaria; não foi achada decisão judicial. Reconferir na T-12.6.
+
+Decisões do Gabriel de 21/12/2026, na T-12.2:
+- **1a:** cobrar leva o valor, que entra na conta da estadia;
+- **2a:** a política do hotel é um texto mostrado na página pública;
+- **3a:** sem horário de saída cadastrado, vale 12:00.
+
+- **CA-12.s** O hotel define os horários de entrada e saída, e a página pública os mostra, com a política de entrada antecipada e saída tardia. A entrada não pode ficar mais de 3 horas depois da saída. O cálculo usa o horário de Brasília (§4). ✅ #261
+- **CA-12.t** A chegada de madrugada no dia da saída é aceita até o horário de saída do hotel, ou 12:00 sem horário cadastrado. ✅ #261
+- **CA-12.u** Entrada antecipada e saída atrasada avisam e não cobram sozinhas. O total das reservas existentes não muda, e fica registrado quem decidiu cobrar ou não. A decisão só é pedida quando o hotel cadastrou o horário **e** a política, porque a portaria só permite cobrar o que foi informado. ✅ #261 na API; as telas ficam com o Sirlande
+- **CA-12.av** Até o horário de saída, quem chega sem reserva pode entrar com a data do dia anterior, com confirmação da recepção. Depois dele, a entrada no passado continua recusada. ✅ #261 na API; a tela de confirmação fica com o Sirlande
 
 ### Dados da nota (RF-063)
 - **CA-12.v** Conta fechada gera o resumo fiscal com hotel, tomador (pessoa ou empresa), serviço e valores por natureza. IBS, CBS e tributos aproximados usam alíquotas informadas pelo `ADMIN`, com vigência e fonte; sem elas, saem como "não informado". Dado ausente é listado, não inventado. A tela diz que o sistema não emite a nota.
@@ -256,9 +272,9 @@ demonstração não parar.
 |---|---|---|---|---|---|
 | T-12.1 | Estudo da API ✅ e credencial de homologação | Gabriel · Weslley | S15 | 3 | n |
 | T-05.8 | Hotel, usuários, credencial cifrada e aviso do Cadastur. API ✅, telas pendentes | Gabriel · Sirlande | S16–S17 | 13 | a, b, d, r |
-| T-12.4 A | Cliente, simulador, fila e worker, provados com dados de teste gravados no banco | Gabriel | S17–S18 | 16 com a B | e, f, h, i, j, l, m, al, ap |
+| T-12.4 A | Cliente, simulador, fila e worker, provados com dados de teste gravados no banco. ✅ #259 | Gabriel | S17–S18 | 16 com a B | e, f, h, i, j, l, m, al, ap |
 | T-12.8 | PIX por hotel, usando o mesmo cofre (depende da D-13) | Gabriel · Weslley | S18–S19 | 5 | aa–ac, af, ag, aq, ar |
-| T-12.2 | Horários, janela do check-in e diária. Antes: localizar a regulamentação da Lei 11.771, art. 23, §6º | Gabriel | S18 | 3 | s, t, u, av |
+| T-12.2 | Horários, janela do check-in e diária (Portaria MTur 28/2025). API ✅ #261, telas pendentes | Gabriel | S18 | 3 | s, t, u, av |
 | T-12.7 | Registros de acesso, com o ajuste do nginx e do Express | Weslley | S17 | 2 | y, z |
 | T-05.10 | Ficha completa e acompanhantes | Gabriel · Sirlande | S20–S22 | 7 | c, ad, an |
 | T-12.3 | Menores e pessoa legalmente incapaz | Gabriel · Sirlande | S20–S22 | 7 | o, p, q, as, at, au |
@@ -293,7 +309,7 @@ Cada tarefa é dividida em PRs de até 3 dias, com `qa-redteam` antes do merge.
 | O simulador pode divergir da API real, porque nasce do nosso entendimento do manual | Testes de contrato que também rodam na homologação; inconsistências do manual listadas no resumo |
 | O Congresso pode suspender a portaria (PDL 268, em parte, e 273/2026, inteira) | Em 16/12, os dados abertos do Senado não registravam deliberação. Conferir de novo antes da T-12.4 B; se cair, `FNRH_PROVIDER=off` |
 | Prazo de guarda da ficha não está na portaria | Guardar enquanto houver obrigação legal; conferir na T-12.6 |
-| Regra da diária de 24 horas | A Lei 11.771, art. 23, §6º, manda o MTur regulamentar entrada, saída e arrumação. Localizar a norma é **pré-requisito da T-12.2**; se limitar as horas de limpeza, o CA-12.s muda |
+| Regra da diária de 24 horas | **Resolvido em 21/12:** a norma é a Portaria MTur 28/2025, que limita a limpeza a 3 horas (CA-12.s). Resta a dúvida de legalidade levantada pela Conjur, a conferir na T-12.6 |
 | A portaria (art. 39) trata dos termos apresentados ao hóspede | Conferir na T-12.6 se a obrigação alcança quem usa um PMS |
 | A Portaria MTur 4/2026 alterou a 41/2025 | Só a versão original está salva. Salvar a vigente antes da T-12.4 B |
 | Regras de IBS e CBS para hotelaria em 2027 | Conferir a fonte antes da T-12.5 |
