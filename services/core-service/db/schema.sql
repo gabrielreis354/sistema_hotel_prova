@@ -622,6 +622,28 @@ CREATE INDEX IF NOT EXISTS fnrh_submissions_tenant_status  ON fnrh_submissions (
 -- Os CHECKs de situação e ambiente vêm de database/applyDbConstraints.js (allowlist que muda).
 
 -- =============================================================================
+-- 9f) Entrada antecipada e saída tardia (SPEC-12, CA-12.u; Portaria MTur 28/2025)
+-- Model: app/Models/ReservationOffHoursModel.js
+-- A decisão da recepção, com quem decidiu. Cobrar lança o valor na conta da estadia.
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS reservation_off_hours (
+  id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id       UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  reservation_id  UUID NOT NULL REFERENCES reservations(id) ON DELETE CASCADE,
+  kind            TEXT NOT NULL,
+  decision        TEXT NOT NULL,
+  amount          NUMERIC(10, 2),
+  account_item_id UUID REFERENCES account_items(id) ON DELETE RESTRICT,
+  scheduled_time  TEXT NOT NULL,
+  decided_by      UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  decided_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS reservation_off_hours_kind_unique ON reservation_off_hours (reservation_id, kind);
+-- Os CHECKs (tipo, decisão e cobrança com valor) vêm de database/applyDbConstraints.js.
+
+-- =============================================================================
 -- 10) Índices
 -- =============================================================================
 CREATE INDEX IF NOT EXISTS idx_reservations_tenant_checkin ON reservations (tenant_id, check_in_date);
@@ -652,6 +674,7 @@ CREATE TRIGGER trg_users_updated_at           BEFORE UPDATE ON users            
 CREATE TRIGGER trg_tenant_credentials_updated BEFORE UPDATE ON tenant_credentials FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_fnrh_stays_updated         BEFORE UPDATE ON fnrh_stays         FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_fnrh_submissions_updated   BEFORE UPDATE ON fnrh_submissions   FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
+CREATE TRIGGER trg_reservation_off_hours_upd  BEFORE UPDATE ON reservation_off_hours FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_room_categories_updated_at BEFORE UPDATE ON room_categories   FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_rooms_updated_at           BEFORE UPDATE ON rooms             FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 CREATE TRIGGER trg_guests_updated_at          BEFORE UPDATE ON guests            FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();

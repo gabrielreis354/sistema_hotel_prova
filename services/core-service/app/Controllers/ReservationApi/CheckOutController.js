@@ -5,6 +5,12 @@ import ReservationRoomModel from '../../Models/ReservationRoomModel.js';
 import closeReservationAccounts from '../../utils/closeReservationAccounts.js';
 import { logError } from '../../utils/logError.js';
 import { markCheckOut } from '../../services/fnrh/queue.js';
+import AccountModel from '../../Models/AccountModel.js';
+import TenantModel from '../../Models/TenantModel.js';
+import { nowInHotel } from '../../utils/hotelTimezone.js';
+import {
+    OFF_HOURS_DECISIONS, OFF_HOURS_KINDS, isLateCheckOut, offHoursDecisionRequiredError, parseOffHoursDecision, recordOffHours,
+} from '../../utils/offHours.js';
 
 export default async function CheckOutController(request, response) {
     const { id } = request.params;
@@ -21,6 +27,8 @@ export default async function CheckOutController(request, response) {
         await transaction.rollback();
         return response.status(status).json(body);
     };
+    const offHours = parseOffHoursDecision(request.body?.off_hours);
+    if (offHours.error) return response.status(400).json({ error: offHours.error });
     try {
         transaction = await sequelize.transaction();
         const reservation = await ReservationModel.findOne({ where: { id, tenant_id: tenantId }, lock: transaction.LOCK.UPDATE, transaction });
@@ -28,6 +36,24 @@ export default async function CheckOutController(request, response) {
 
         if (!['CHECKED_IN'].includes(reservation.status)) {
             return await fail(422, { error: 'Check-out só possível quando status for CHECKED_IN' });
+        }
+
+        // Depois do horário de saída (SPEC-12, CA-12.u, D-6): avisa e a recepção decide se cobra.
+        const tenant = await TenantModel.findOne({ where: { id: tenantId }, attributes: ['check_out_time'], transaction });
+        const late = isLateCheckOut(reservation, tenant, nowInHotel());
+        if (late && !offHours.value) {
+            return await fail(422, offHoursDecisionRequiredError(OFF_HOURS_KINDS.LATE_CHECK_OUT, tenant.check_out_time));
+        }
+        // A cobrança vai para a conta da estadia ainda aberta, antes de ela fechar abaixo.
+        let stayAccount = null;
+        if (late && offHours.value.decision === OFF_HOURS_DECISIONS.CHARGE) {
+            stayAccount = await AccountModel.findOne({
+                where: { tenant_id: tenantId, reservation_id: reservation.id, charges_lodging: true, status: 'OPEN' },
+                order: [['opened_at', 'ASC']], transaction,
+            });
+            if (!stayAccount) {
+                return await fail(422, { code: 'NO_OPEN_STAY_ACCOUNT', error: 'A conta da estadia já foi fechada: lance a saída tardia numa conta aberta' });
+            }
         }
 
         const room = await RoomModel.findOne({ where: { id: reservation.room_id, tenant_id: tenantId }, transaction });
@@ -48,6 +74,13 @@ export default async function CheckOutController(request, response) {
                 { status: 'CLEANING' },
                 { where: { id: extraRoomIds, tenant_id: tenantId }, transaction }
             );
+        }
+
+        if (late) {
+            await recordOffHours({
+                reservation, kind: OFF_HOURS_KINDS.LATE_CHECK_OUT, decision: offHours.value, account: stayAccount,
+                userId: request.user.userId, scheduledTime: tenant.check_out_time, transaction,
+            });
         }
 
         // O hóspede saiu: as contas da estadia fecham junto (SPEC-04, T-04.3, D-36).

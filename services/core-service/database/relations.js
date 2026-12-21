@@ -19,6 +19,7 @@ import "../app/Models/OutboxModel.js";
 import TenantCredentialModel from "../app/Models/TenantCredentialModel.js";
 import FnrhStayModel from "../app/Models/FnrhStayModel.js";
 import FnrhSubmissionModel from "../app/Models/FnrhSubmissionModel.js";
+import ReservationOffHoursModel from "../app/Models/ReservationOffHoursModel.js";
 
 export default function initRelations() {
     // 1) Relacionamentos de Tenants (SaaS Multi-tenant)
@@ -138,4 +139,10 @@ export default function initRelations() {
     FnrhSubmissionModel.belongsTo(FnrhStayModel, { foreignKey: 'stay_id', as: 'stay' });
     FnrhSubmissionModel.belongsTo(GuestModel, { foreignKey: 'guest_id', as: 'guest' });
     FnrhSubmissionModel.belongsTo(UserModel, { foreignKey: 'requester_user_id', as: 'requester' });
+
+    // 14) Entrada antecipada e saída tardia (SPEC-12, CA-12.u)
+    ReservationModel.hasMany(ReservationOffHoursModel, { foreignKey: 'reservation_id', as: 'off_hours' });
+    ReservationOffHoursModel.belongsTo(ReservationModel, { foreignKey: 'reservation_id', as: 'reservation' });
+    ReservationOffHoursModel.belongsTo(AccountItemModel, { foreignKey: 'account_item_id', as: 'account_item' });
+    ReservationOffHoursModel.belongsTo(UserModel, { foreignKey: 'decided_by', as: 'decider' });
 }

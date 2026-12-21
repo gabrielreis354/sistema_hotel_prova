@@ -3,6 +3,7 @@ import { PRODUCT_CATEGORIES } from '../app/utils/productCategories.js';
 import { ACCOUNT_TYPES, ACCOUNT_STATUSES, ITEM_REASONS, ITEM_ORIGINS } from '../app/utils/accountEnums.js';
 import { PAYMENT_STATUSES } from '../app/utils/paymentEnums.js';
 import { FNRH_ENVIRONMENTS, FNRH_STATUSES } from '../app/utils/fnrhEnums.js';
+import { OFF_HOURS_DECISIONS, OFF_HOURS_KINDS } from '../app/utils/offHoursEnums.js';
 
 /**
  * Objetos de banco que o `sequelize.sync()` NÃO gera: extensões, constraints
@@ -74,6 +75,7 @@ export default async function applyDbConstraints(sequelize, { log = () => {} } =
     await applyPaymentAccountConstraints(sequelize);
     await applyPaymentStatusConstraints(sequelize);
     await applyFnrhConstraints(sequelize);
+    await applyOffHoursConstraints(sequelize);
 
     // Índices únicos PARCIAIS em models paranoid — mesmo mecanismo da EXCLUDE acima,
     // agora para os 8 índices auditados na SPEC-06 (users, room_categories, rooms,
@@ -769,4 +771,29 @@ async function applyOutbox(sequelize) {
                 FOR EACH ROW EXECUTE FUNCTION outbox_grava_evento();
         `);
     }
+}
+
+/**
+ * Entrada antecipada e saída tardia (SPEC-12, CA-12.u): tipo e decisão em allowlist, e a cobrança
+ * sempre com valor positivo e o lançamento na conta; a dispensa, sem nenhum dos dois.
+ */
+async function applyOffHoursConstraints(sequelize) {
+    const list = (values) => values.map((v) => `'${v}'`).join(', ');
+    await sequelize.query(`
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'reservation_off_hours') THEN
+                ALTER TABLE reservation_off_hours DROP CONSTRAINT IF EXISTS reservation_off_hours_kind_allowlist;
+                ALTER TABLE reservation_off_hours ADD  CONSTRAINT reservation_off_hours_kind_allowlist
+                    CHECK (kind IN (${list(Object.values(OFF_HOURS_KINDS))}));
+                ALTER TABLE reservation_off_hours DROP CONSTRAINT IF EXISTS reservation_off_hours_decision_allowlist;
+                ALTER TABLE reservation_off_hours ADD  CONSTRAINT reservation_off_hours_decision_allowlist
+                    CHECK (decision IN (${list(Object.values(OFF_HOURS_DECISIONS))}));
+                ALTER TABLE reservation_off_hours DROP CONSTRAINT IF EXISTS reservation_off_hours_charge_has_item;
+                ALTER TABLE reservation_off_hours ADD  CONSTRAINT reservation_off_hours_charge_has_item
+                    CHECK ((decision = 'CHARGE' AND amount > 0 AND account_item_id IS NOT NULL)
+                        OR (decision = 'WAIVE' AND amount IS NULL AND account_item_id IS NULL));
+            END IF;
+        END $$;
+    `);
 }

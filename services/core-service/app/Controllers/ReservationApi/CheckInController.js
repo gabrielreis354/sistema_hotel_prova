@@ -11,6 +11,9 @@ import TenantModel from '../../Models/TenantModel.js';
 import { CHECK_IN_WINDOW, checkInWindow, checkInWindowError } from '../../utils/checkInWindow.js';
 import { logError } from '../../utils/logError.js';
 import { enqueueCheckIn } from '../../services/fnrh/queue.js';
+import {
+    OFF_HOURS_KINDS, isEarlyCheckIn, offHoursDecisionRequiredError, parseOffHoursDecision, recordOffHours,
+} from '../../utils/offHours.js';
 
 const CHECK_IN_FROM = 'AVAILABLE';
 
@@ -35,6 +38,9 @@ export default async function CheckInController(request, response) {
         await transaction.rollback();
         return response.status(status).json(body);
     };
+    // Formato antes de abrir a transação: corpo inválido não trava reserva.
+    const offHours = parseOffHoursDecision(request.body?.off_hours);
+    if (offHours.error) return response.status(400).json({ error: offHours.error });
     try {
         transaction = await sequelize.transaction();
         const reservation = await ReservationModel.findOne({ where: { id, tenant_id: tenantId }, lock: transaction.LOCK.UPDATE, transaction });
@@ -53,6 +59,12 @@ export default async function CheckInController(request, response) {
         const window = checkInWindow(reservation.check_in_date, reservation.check_out_date, today, { time: now.time, checkOutTime });
         if (window !== CHECK_IN_WINDOW.OPEN) {
             return await fail(422, checkInWindowError(window, reservation, today, reservation.check_out_date === today ? checkOutTime : undefined));
+        }
+        // Antes do horário de entrada (SPEC-12, CA-12.u, D-5): avisa e a recepção decide se cobra.
+        // Decisão enviada fora do caso (o horário passou enquanto a tela perguntava) é ignorada.
+        const early = isEarlyCheckIn(reservation, tenant, now);
+        if (early && !offHours.value) {
+            return await fail(422, offHoursDecisionRequiredError(OFF_HOURS_KINDS.EARLY_CHECK_IN, tenant.check_in_time));
         }
 
         const pivotRows = await ReservationRoomModel.findAll({ where: { reservation_id: reservation.id }, transaction });
@@ -94,7 +106,13 @@ export default async function CheckInController(request, response) {
 
         // A conta da suíte nasce com o check-in, na mesma transação (T-04.6, D-58): falhou a
         // conta, o check-in volta inteiro (CA-04.6.c). A resposta segue sendo a reserva (D-59).
-        await openStayAccount(reservation, room, transaction);
+        const stayAccount = await openStayAccount(reservation, room, transaction);
+        if (early) {
+            await recordOffHours({
+                reservation, kind: OFF_HOURS_KINDS.EARLY_CHECK_IN, decision: offHours.value, account: stayAccount,
+                userId: request.user.userId, scheduledTime: tenant.check_in_time, transaction,
+            });
+        }
 
         // Ficha da FNRH na mesma transação (SPEC-12, CA-12.f): check-in desfeito não deixa envio.
         // Só grava no banco; quem chama o governo é o worker, então a FNRH fora do ar não muda a
