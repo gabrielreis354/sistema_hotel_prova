@@ -7,8 +7,12 @@ import { findConflictingRooms, isRoomOccupiedError, ROOM_OCCUPIED_MESSAGE } from
 import { calculateStayTotal } from '../../utils/calculateStayTotal.js';
 import findInTenant from '../../utils/findInTenant.js';
 import { isDeadlockError, withDeadlockRetry } from '../../utils/deadlockRetry.js';
-import { checkInInPast, checkInInPastError } from '../../utils/checkInDateGuard.js';
-import { todayInHotel } from '../../utils/hotelTimezone.js';
+import {
+    checkInInPast, checkInInPastError, previousDayArrivalAllowed, previousDayConfirmationError,
+} from '../../utils/checkInDateGuard.js';
+import { nowInHotel } from '../../utils/hotelTimezone.js';
+import { effectiveCheckOutTime } from '../../utils/hotelSchedule.js';
+import TenantModel from '../../Models/TenantModel.js';
 import { isIsoDate } from '../../utils/isIsoDate.js';
 import { logError } from '../../utils/logError.js';
 
@@ -18,7 +22,7 @@ async function CreateReservationController(request, response) {
     try {
         const tenantId = request.user.tenantId;
         const userId = request.user.userId;
-        const { guest_id, room_id, check_in_date, check_out_date, extra_room_ids } = request.body;
+        const { guest_id, room_id, check_in_date, check_out_date, extra_room_ids, confirm_previous_day } = request.body;
 
         const errors = [];
         if (!guest_id)       errors.push('guest_id obrigatório');
@@ -33,7 +37,19 @@ async function CreateReservationController(request, response) {
         if (errors.length) return response.status(400).json({ errors });
 
         // Entrada antes de hoje, no fuso do hotel, não nasce (SPEC-11, CA-11.f). Hoje vale: walk-in.
-        if (checkInInPast(check_in_date, todayInHotel())) return response.status(422).json(checkInInPastError(check_in_date));
+        // Exceção da madrugada (SPEC-12, CA-12.av): ontem vale até o horário de saída, com a
+        // confirmação da recepção — quem cria a reserva fica em user_id.
+        const now = nowInHotel();
+        if (checkInInPast(check_in_date, now.date)) {
+            const tenant = await TenantModel.findOne({ where: { id: tenantId }, attributes: ['check_out_time'] });
+            const checkOutTime = effectiveCheckOutTime(tenant);
+            if (!previousDayArrivalAllowed(check_in_date, now, checkOutTime)) {
+                return response.status(422).json(checkInInPastError(check_in_date));
+            }
+            if (confirm_previous_day !== true) {
+                return response.status(422).json(previousDayConfirmationError(check_in_date, checkOutTime));
+            }
+        }
 
         // Valida a FK do hóspede antes de qualquer escrita: um guest_id inexistente
         // estouraria a foreign key dentro da transação e retornaria 500 genérico.

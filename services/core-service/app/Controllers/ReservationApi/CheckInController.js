@@ -5,7 +5,9 @@ import ReservationRoomModel from '../../Models/ReservationRoomModel.js';
 import { openStayAccount } from '../../utils/reservationRoomAccount.js';
 import { ROOM_ERROR_CODES, roomError } from '../../utils/roomErrors.js';
 import cancelPendingCharges from '../../services/pix/cancelPendingCharges.js';
-import { todayInHotel } from '../../utils/hotelTimezone.js';
+import { nowInHotel } from '../../utils/hotelTimezone.js';
+import { effectiveCheckOutTime } from '../../utils/hotelSchedule.js';
+import TenantModel from '../../Models/TenantModel.js';
 import { CHECK_IN_WINDOW, checkInWindow, checkInWindowError } from '../../utils/checkInWindow.js';
 import { logError } from '../../utils/logError.js';
 import { enqueueCheckIn } from '../../services/fnrh/queue.js';
@@ -42,10 +44,16 @@ export default async function CheckInController(request, response) {
             return await fail(422, { error: `Check-in não permitido no status '${reservation.status}'` });
         }
 
-        // Datas antes dos quartos: reserva vencida ou adiantada não chega a travar quarto.
-        const today = todayInHotel();
-        const window = checkInWindow(reservation.check_in_date, reservation.check_out_date, today);
-        if (window !== CHECK_IN_WINDOW.OPEN) return await fail(422, checkInWindowError(window, reservation, today));
+        // Datas antes dos quartos: reserva vencida ou adiantada não chega a travar quarto. No dia
+        // da saída, a chegada vale até o horário de saída do hotel (SPEC-12, CA-12.t).
+        const tenant = await TenantModel.findOne({ where: { id: tenantId }, attributes: ['check_in_time', 'check_out_time'], transaction });
+        const now = nowInHotel();
+        const today = now.date;
+        const checkOutTime = effectiveCheckOutTime(tenant);
+        const window = checkInWindow(reservation.check_in_date, reservation.check_out_date, today, { time: now.time, checkOutTime });
+        if (window !== CHECK_IN_WINDOW.OPEN) {
+            return await fail(422, checkInWindowError(window, reservation, today, reservation.check_out_date === today ? checkOutTime : undefined));
+        }
 
         const pivotRows = await ReservationRoomModel.findAll({ where: { reservation_id: reservation.id }, transaction });
         const extraRoomIds = pivotRows

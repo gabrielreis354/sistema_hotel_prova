@@ -303,7 +303,7 @@ const options = {
                 },
                 CheckInError: {
                     type: 'object',
-                    description: '422 do check-in. Com code: fora da janela de datas (regra de 15/11/2026) — CHECK_IN_TOO_EARLY (a entrada ainda não chegou) ou RESERVATION_EXPIRED (a saída é hoje ou já passou; cancele a reserva). Sem code: o status atual não permite o check-in.',
+                    description: '422 do check-in. Com code: fora da janela de datas (regra de 15/11/2026) — CHECK_IN_TOO_EARLY (a entrada ainda não chegou) ou RESERVATION_EXPIRED (a saída já passou; no dia da saída, só depois do horário de saída do hotel, ou 12:00 sem horário cadastrado — SPEC-12, CA-12.t). Sem code: o status atual não permite o check-in.',
                     required: ['error'],
                     properties: {
                         error: { type: 'string' },
@@ -312,11 +312,11 @@ const options = {
                 },
                 ReservationDateError: {
                     type: 'object',
-                    description: '422 da criação e da troca de datas. Com code CHECK_IN_IN_PAST: a entrada é anterior a hoje, contado no horário de Brasília (SPEC-11, CA-11.f). Sem code: a categoria do quarto não tem preço definido (na criação, e no PUT quando o quarto ou as datas mudam e o total é recalculado).',
+                    description: '422 da criação e da troca de datas. Com code CHECK_IN_IN_PAST: a entrada é anterior a hoje, contado no horário de Brasília (SPEC-11, CA-11.f). Com code PREVIOUS_DAY_CONFIRMATION_REQUIRED (só na criação): entrada de ontem antes do horário de saída do hotel, o walk-in de madrugada (SPEC-12, CA-12.av); reenvie com confirm_previous_day: true. Sem code: a categoria do quarto não tem preço definido (na criação, e no PUT quando o quarto ou as datas mudam e o total é recalculado).',
                     required: ['error'],
                     properties: {
                         error: { type: 'string' },
-                        code:  { type: 'string', enum: ['CHECK_IN_IN_PAST'] }
+                        code:  { type: 'string', enum: ['CHECK_IN_IN_PAST', 'PREVIOUS_DAY_CONFIRMATION_REQUIRED'] }
                     }
                 },
                 RoomOccupied: {
@@ -1149,14 +1149,15 @@ const options = {
                     requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['guest_id', 'room_id', 'check_in_date', 'check_out_date'], properties: {
                         guest_id: { type: 'string', format: 'uuid' }, room_id: { type: 'string', format: 'uuid' },
                         check_in_date: { type: 'string', format: 'date' }, check_out_date: { type: 'string', format: 'date' },
-                        extra_room_ids: { type: 'array', items: { type: 'string', format: 'uuid' }, description: 'Quartos adicionais vinculados na mesma transação' }
+                        extra_room_ids: { type: 'array', items: { type: 'string', format: 'uuid' }, description: 'Quartos adicionais vinculados na mesma transação' },
+                        confirm_previous_day: { type: 'boolean', description: 'Walk-in de madrugada (SPEC-12, CA-12.av): confirma a entrada com a data de ontem, aceita só antes do horário de saída do hotel. A noite de ontem entra no total' }
                     }}}}},
                     responses: {
                         201: { description: 'Criada — status PENDING, total_amount calculado no servidor', content: { 'application/json': { schema: { $ref: '#/components/schemas/Reservation' } } } },
                         400: { description: 'Campos obrigatórios ausentes, datas fora do formato AAAA-MM-DD (ou que não existem no calendário) ou check_out_date não posterior a check_in_date', content: { 'application/json': { schema: { $ref: '#/components/schemas/ValidationErrors' } } } },
                         404: { description: 'Hóspede, quarto ou quarto extra não encontrado', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
                         409: { description: 'Algum quarto (principal ou extra) ocupado no período', content: { 'application/json': { schema: { $ref: '#/components/schemas/RoomOccupied' } } } },
-                        422: { description: 'Entrada anterior a hoje no horário de Brasília (code CHECK_IN_IN_PAST; hoje vale, é o walk-in), ou categoria do quarto sem preço definido (sem code)', content: { 'application/json': { schema: { $ref: '#/components/schemas/ReservationDateError' } } } }
+                        422: { description: 'Entrada anterior a hoje no horário de Brasília (code CHECK_IN_IN_PAST; hoje vale, é o walk-in). Entrada de ontem antes do horário de saída do hotel sem confirm_previous_day: code PREVIOUS_DAY_CONFIRMATION_REQUIRED. Ou categoria do quarto sem preço definido (sem code)', content: { 'application/json': { schema: { $ref: '#/components/schemas/ReservationDateError' } } } }
                     }
                 }
             },
@@ -1208,7 +1209,7 @@ const options = {
                         200: { description: 'Status alterado para CHECKED_IN', content: { 'application/json': { schema: { $ref: '#/components/schemas/Reservation' } } } },
                         404: { description: 'Reserva ou quarto não encontrado', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
                         409: { description: 'code ROOM_NOT_AVAILABLE — o quarto principal ou um quarto extra não está AVAILABLE (ocupado, em limpeza ou em manutenção). Reserva e quartos não mudam.', content: { 'application/json': { schema: { $ref: '#/components/schemas/RoomError' } } } },
-                        422: { description: 'Check-in não permitido no status atual, ou fora da janela de datas (regra de 15/11/2026): code CHECK_IN_TOO_EARLY quando a data de entrada ainda não chegou; code RESERVATION_EXPIRED quando a data de saída já chegou (cancele a reserva). "Hoje" é contado no horário de Brasília. Reserva e quartos não mudam.', content: { 'application/json': { schema: { $ref: '#/components/schemas/CheckInError' } } } }
+                        422: { description: 'Check-in não permitido no status atual, ou fora da janela de datas (regra de 15/11/2026): code CHECK_IN_TOO_EARLY quando a data de entrada ainda não chegou; code RESERVATION_EXPIRED quando a data de saída já passou ou, no dia da saída, depois do horário de saída do hotel (12:00 sem horário cadastrado; SPEC-12, CA-12.t) — cancele a reserva. "Hoje" é contado no horário de Brasília. Reserva e quartos não mudam.', content: { 'application/json': { schema: { $ref: '#/components/schemas/CheckInError' } } } }
                     }
                 }
             },
