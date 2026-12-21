@@ -21,7 +21,9 @@ export async function resolveTenantBySubdomain(subdomain) {
     // pelos guards abaixo.
     const tenant = await TenantModel.findOne({
         where: { subdomain },
-        attributes: ['id', 'name', 'subdomain', 'status', 'booking_enabled', 'deposit_percent']
+        attributes: ['id', 'name', 'subdomain', 'status', 'booking_enabled', 'deposit_percent',
+            // Horários e política: públicos por lei (Portaria MTur 28/2025, SPEC-12 CA-12.s).
+            'check_in_time', 'check_out_time', 'off_hours_policy']
     });
 
     if (!tenant || tenant.status !== 'ACTIVE') {

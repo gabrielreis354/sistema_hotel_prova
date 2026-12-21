@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS tenants (
   cadastur_expires_at    DATE,
   check_in_time          TEXT,
   check_out_time         TEXT,
+  -- Entrada antecipada e saída tardia, mostrada na página pública (Portaria MTur 28/2025)
+  off_hours_policy       TEXT,
   -- Ativação da FNRH pelo ADMIN (SPEC-12 §5.3). Nulo = desligada
   fnrh_starts_at         TIMESTAMPTZ,
   created_at       TIMESTAMPTZ DEFAULT now(),

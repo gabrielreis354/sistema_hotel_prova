@@ -22,8 +22,9 @@ const hotelProfileProperties = {
     city_ibge_code: { type: 'string', nullable: true, example: '3504107', description: 'Código IBGE do município, 7 dígitos. Mudar city ou state sem enviá-lo apaga o código' },
     cadastur_number: { type: 'string', nullable: true, example: '26.012345.10.0001-1' },
     cadastur_expires_at: { type: 'string', nullable: true, format: 'date', example: '2027-12-31' },
-    check_in_time: { type: 'string', nullable: true, example: '14:00', description: 'Horário de entrada, HH:MM' },
-    check_out_time: { type: 'string', nullable: true, example: '12:00', description: 'Horário de saída, HH:MM' }
+    check_in_time: { type: 'string', nullable: true, example: '14:00', description: 'Horário de entrada, HH:MM. No máximo 3 horas depois do de saída (Portaria MTur 28/2025): senão, 422 HOTEL_TIMES_CLEANING_LIMIT' },
+    check_out_time: { type: 'string', nullable: true, example: '12:00', description: 'Horário de saída, HH:MM. Sem ele, a chegada no dia da saída e o walk-in do dia anterior contam até 12:00' },
+    off_hours_policy: { type: 'string', nullable: true, maxLength: 500, example: 'Entrada antecipada e saída até 18h: meia diária, conforme disponibilidade', description: 'Regra e valores de entrada antecipada e saída tardia, mostrados na página pública. Só se cobra o que foi informado antes (Portaria MTur 28/2025)' }
 };
 
 // Datas de exemplo do passo 6 do roteiro (reserva direta pelo Swagger). Fixas, não relativas a
@@ -511,7 +512,10 @@ const options = {
                     properties: {
                         name:            { type: 'string', example: 'Hotel Aurora' },
                         subdomain:       { type: 'string', example: 'aurora' },
-                        deposit_percent: { type: 'integer', example: 30 }
+                        deposit_percent: { type: 'integer', example: 30 },
+                        check_in_time:    { type: 'string', nullable: true, example: '14:00' },
+                        check_out_time:   { type: 'string', nullable: true, example: '12:00' },
+                        off_hours_policy: { type: 'string', nullable: true, description: 'Entrada antecipada e saída tardia (Portaria MTur 28/2025)' }
                     }
                 },
                 PublicAvailability: {
@@ -810,7 +814,8 @@ const options = {
                         200: { description: 'Config atualizada', content: { 'application/json': { schema: { $ref: '#/components/schemas/Tenant' } } } },
                         400: { description: 'Valor inválido', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
                         403: { description: 'Apenas ADMIN', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
-                        404: { description: 'Hotel não encontrado', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
+                        404: { description: 'Hotel não encontrado', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+                        422: { description: 'HOTEL_TIMES_CLEANING_LIMIT: entrada mais de 3 horas depois da saída', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
                     }
                 }
             },

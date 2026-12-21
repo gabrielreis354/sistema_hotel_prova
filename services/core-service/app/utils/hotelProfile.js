@@ -22,6 +22,12 @@ const text = {
     // O Postgres não guarda o caractere nulo.
     normalize: (value) => (value.length <= MAX_TEXT_LENGTH && !value.includes('\0') ? value : undefined),
 };
+// A política de entrada antecipada e saída tardia é um parágrafo curto, não um campo de nome.
+const POLICY_MAX_LENGTH = 500;
+const policy = {
+    hint: `deve ser texto de até ${POLICY_MAX_LENGTH} caracteres`,
+    normalize: (value) => (value.length <= POLICY_MAX_LENGTH && !value.includes('\0') ? value : undefined),
+};
 const matching = (regex, hint) => ({ hint, normalize: (value) => (regex.test(value) ? value : undefined) });
 const time = matching(/^([01]\d|2[0-3]):[0-5]\d$/, 'deve estar no formato HH:MM, de 00:00 a 23:59');
 
@@ -49,6 +55,9 @@ export const HOTEL_PROFILE_FIELDS = Object.freeze({
     },
     check_in_time: time,
     check_out_time: time,
+    // Regra e valores de entrada antecipada e saída tardia, mostrados na página pública. A
+    // Portaria MTur 28/2025 só permite cobrar o que foi informado antes ao hóspede (T-12.2).
+    off_hours_policy: policy,
 });
 
 /**
