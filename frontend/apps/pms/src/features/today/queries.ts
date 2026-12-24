@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { todayISO } from '@hotel/domain';
+import { nowTimeHHMM, todayISO } from '@hotel/domain';
 import { useAuthStore } from '../../stores/auth.js';
 import { getTodayAlerts, listArrivals, listInHouse } from './todayApi.js';
 
@@ -28,17 +28,29 @@ function useScope(): string {
   return useAuthStore((s) => s.user?.id ?? 'anon');
 }
 
+export interface HotelClock {
+  /** 'yyyy-MM-dd' no fuso do hotel. */
+  today: string;
+  /** 'HH:mm' no fuso do hotel. */
+  time: string;
+}
+
+function readClock(): HotelClock {
+  return { today: todayISO(), time: nowTimeHHMM() };
+}
+
 /**
- * O dia do hotel (America/Sao_Paulo), conferido a cada minuto: o painel aberto à meia-noite
- * passa para o dia seguinte sozinho, em vez de continuar mostrando as chegadas de ontem.
+ * O dia e a hora do hotel (America/Sao_Paulo), conferidos a cada minuto: o painel aberto à
+ * meia-noite passa para o dia seguinte sozinho, e a chegada no dia da saída some quando passa o
+ * horário de saída do hotel (T-12.2).
  */
-export function useHotelToday(): string {
-  const [today, setToday] = useState(todayISO);
+export function useHotelClock(): HotelClock {
+  const [clock, setClock] = useState(readClock);
   useEffect(() => {
-    const timer = window.setInterval(() => setToday(todayISO()), REFRESH);
+    const timer = window.setInterval(() => setClock(readClock()), REFRESH);
     return () => window.clearInterval(timer);
   }, []);
-  return today;
+  return clock;
 }
 
 export function useInHouse() {

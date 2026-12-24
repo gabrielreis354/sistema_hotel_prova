@@ -390,6 +390,11 @@ describe('reservationActions — check-in pela janela de datas (regra de 15/11/2
     const a = reservationActions('CHECKED_OUT', { check_in_date: '2026-09-10', check_out_date: '2026-09-12' }, hoje);
     expect(a.checkIn.reason).toBe('Estadia encerrada.');
   });
+  it('saída hoje com o relógio: madrugada habilita até o horário de saída do hotel (T-12.2)', () => {
+    const stay = { check_in_date: '2026-11-14', check_out_date: hoje };
+    expect(reservationActions('CONFIRMED', stay, hoje, { time: '01:30', checkOutTime: '12:00' }).checkIn).toEqual({ enabled: true });
+    expect(reservationActions('CONFIRMED', stay, hoje, { time: '12:00', checkOutTime: '12:00' }).checkIn.enabled).toBe(false);
+  });
 });
 
 

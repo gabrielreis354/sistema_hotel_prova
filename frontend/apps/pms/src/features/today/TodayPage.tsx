@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { formatDateBR } from '@hotel/domain';
+import { DEFAULT_CHECK_OUT_TIME, formatDateBR, type CheckInClock } from '@hotel/domain';
 import { Button, ErrorState, Notice, PageHeader, Spinner, cn } from '@hotel/ui';
 
 import { useOccupancy } from '../analytics/index.js';
-import { REFRESH, useArrivals, useHotelToday, useInHouse, useTodayAlerts } from './queries.js';
+import { useMyTenant } from '../tenant/index.js';
+import { REFRESH, useArrivals, useHotelClock, useInHouse, useTodayAlerts } from './queries.js';
 import { arrivalRows, departureRows, departuresError, formatPercent, inHouseRows, isStale, loadState, soldToday } from './todayLogic.js';
 import { TodayBlock } from './components/TodayBlock.js';
 import { StaleNotice } from './components/StaleNotice.js';
@@ -22,7 +23,10 @@ const NO_IDS: ReadonlySet<string> = new Set();
  * em limpeza. Cada bloco carrega e falha sozinho.
  */
 export function TodayPage() {
-  const today = useHotelToday();
+  const { today, time } = useHotelClock();
+  // Horário de saída do hotel: sem ele, a chegada no dia da saída vale até 12:00, como no backend.
+  const checkOutTime = useMyTenant().data?.check_out_time ?? DEFAULT_CHECK_OUT_TIME;
+  const clock = useMemo<CheckInClock>(() => ({ time, checkOutTime }), [time, checkOutTime]);
   const inHouse = useInHouse();
   const arrivals = useArrivals(today);
   const alerts = useTodayAlerts();
@@ -40,7 +44,7 @@ export function TodayPage() {
   }, [feedback]);
 
   const noShowIds = alerts.data?.noShowIds ?? NO_IDS;
-  const arrivalList = useMemo(() => arrivalRows(arrivals.data?.data ?? [], today, noShowIds), [arrivals.data, today, noShowIds]);
+  const arrivalList = useMemo(() => arrivalRows(arrivals.data?.data ?? [], today, noShowIds, clock), [arrivals.data, today, noShowIds, clock]);
   const departureList = useMemo(() => departureRows(inHouse.data?.data ?? [], today), [inHouse.data, today]);
   const inHouseList = useMemo(() => inHouseRows(inHouse.data?.data ?? []), [inHouse.data]);
   const cleaning = alerts.data?.cleaning ?? [];
@@ -157,7 +161,7 @@ export function TodayPage() {
           truncated={arrivals.data && { shown: arrivals.data.data.length, total: arrivals.data.total }}
         >
           <RowList items={arrivalList}>
-            {(row) => <ArrivalItem key={row.reservation.id} row={row} today={today} onResult={setFeedback} />}
+            {(row) => <ArrivalItem key={row.reservation.id} row={row} today={today} clock={clock} onResult={setFeedback} />}
           </RowList>
         </TodayBlock>
 

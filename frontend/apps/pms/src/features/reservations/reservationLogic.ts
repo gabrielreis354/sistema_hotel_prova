@@ -16,6 +16,7 @@ import {
   RESERVATION_STATUSES,
   sumCents,
   todayISO,
+  type CheckInClock,
   type Cents,
   type ReservationStatus,
 } from '@hotel/domain';
@@ -132,9 +133,10 @@ export interface StayDates {
 }
 
 // Status permite, mas as datas não (regra de 15/11/2026): o servidor responderia 422.
-function checkInByDates(stay: StayDates | undefined, today: string): ActionState {
+// Com `clock`, a chegada no dia da saída vale até o horário de saída do hotel (SPEC-12, T-12.2).
+function checkInByDates(stay: StayDates | undefined, today: string, clock?: CheckInClock): ActionState {
   if (!stay?.check_in_date || !stay.check_out_date) return { enabled: true };
-  const window = checkInWindow(stay.check_in_date, stay.check_out_date, today);
+  const window = checkInWindow(stay.check_in_date, stay.check_out_date, today, clock);
   if (window === 'TOO_EARLY') {
     return { enabled: false, reason: `Check-in só a partir de ${formatDateBR(stay.check_in_date)}.` };
   }
@@ -154,6 +156,7 @@ export function reservationActions(
   status: string | undefined,
   stay?: StayDates,
   today: string = todayISO(),
+  clock?: CheckInClock,
 ): ReservationActions {
   const known = isReservationStatus(status) ? status : undefined;
   if (!known) {
@@ -162,7 +165,7 @@ export function reservationActions(
   }
   const byStatus = action(canCheckIn(known), CHECK_IN_BLOCKED[known]);
   return {
-    checkIn: byStatus.enabled ? checkInByDates(stay, today) : byStatus,
+    checkIn: byStatus.enabled ? checkInByDates(stay, today, clock) : byStatus,
     checkOut: action(canCheckOut(known), CHECK_OUT_BLOCKED[known]),
     cancel: action(canCancelReservation(known), CANCEL_BLOCKED[known]),
   };
