@@ -2,7 +2,7 @@
 
 Infraestrutura da ADR-004 (revisão de 24/10/2026) e do Documento 05: **um nó k3s em EC2
 `t3.small`**, RDS PostgreSQL 17 em subnet privada, S3 para os PDFs e ECR para as imagens,
-na região `sa-east-1`, dentro do **plano gratuito de créditos**. Sem NAT Gateway, sem ALB,
+na região `us-east-1` (o AWS Academy Learner Lab nega `sa-east-1`), dentro do **plano gratuito de créditos**. Sem NAT Gateway, sem ALB,
 sem Multi-AZ, sem Route 53.
 
 > O Documento 05 v1.1 ainda descreve dois nós `t3.micro` (decisão de 10/10). Este código
@@ -33,7 +33,7 @@ roda no cluster.
 - Terraform 1.10 ou superior (o lock no S3 depende disso).
 - Conta AWS no plano gratuito de créditos e um **usuário IAM** com `aws configure` feito.
   Nunca o `root` da conta.
-- Um par de chaves criado no console EC2 em `sa-east-1`, informado em `key_name`.
+- Um par de chaves criado no console EC2 em `us-east-1`, informado em `key_name`.
   É obrigatório: o kubeconfig sai do nó por SSH.
 
 ## Uma vez só: bootstrap
@@ -63,7 +63,7 @@ máquina de quem rodou. Acrescente em `bootstrap/main.tf`, dentro do bloco `terr
 backend "s3" {
   bucket       = "gesway-tfstate"
   key          = "bootstrap/terraform.tfstate"
-  region       = "sa-east-1"
+  region       = "us-east-1"
   encrypt      = true
   use_lockfile = true
 }
