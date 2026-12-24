@@ -5,7 +5,7 @@ import { Button, ErrorState, Notice, PageHeader, Spinner, cn } from '@hotel/ui';
 
 import { useOccupancy } from '../analytics/index.js';
 import { useMyTenant } from '../tenant/index.js';
-import { REFRESH, useArrivals, useHotelClock, useInHouse, useTodayAlerts } from './queries.js';
+import { REFRESH, useArrivals, useInHouse, useTodayAlerts } from './queries.js';
 import { arrivalRows, departureRows, departuresError, formatPercent, inHouseRows, isStale, loadState, soldToday } from './todayLogic.js';
 import { TodayBlock } from './components/TodayBlock.js';
 import { StaleNotice } from './components/StaleNotice.js';
@@ -14,6 +14,7 @@ import { ArrivalItem, CleaningItem, DepartureItem, InHouseItem, RowList, type Fe
 import { ButtonLink } from '../../components/links.js';
 import { ConnectionBanner, OfflineStrip } from '../../components/ConnectionBanner.js';
 import { useOnline } from '../../lib/online.js';
+import { useHotelClock } from '../../lib/hotelClock.js';
 
 const NO_IDS: ReadonlySet<string> = new Set();
 
