@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Card, EmptyState, ErrorState, Input, PageHeader, Spinner } from '@hotel/ui';
+import { Button, EmptyState, ErrorState, Input, PageHeader, Spinner, THead, Table, Th } from '@hotel/ui';
 import { useGuests } from './queries.js';
 import { filterGuests } from './guestFilter.js';
 import { GuestRow } from './GuestRow.js';
@@ -13,11 +13,12 @@ export function GuestsListPage() {
   const filtered = useMemo(() => filterGuests(data ?? [], term), [data, term]);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    // Lista na coluna inteira, como o Hoje (R-7 revista em 26/11).
+    <div className="space-y-4">
       <PageHeader
         title="Hóspedes"
         context={data && data.length > 0 ? `${data.length} ${data.length === 1 ? 'hóspede' : 'hóspedes'}` : undefined}
-        action={<Button onClick={() => navigate('/hospedes/novo')}>Novo hóspede</Button>}
+        action={<Button size="compact" onClick={() => navigate('/hospedes/novo')}>Novo hóspede</Button>}
       />
 
       {isLoading && <Spinner />}
@@ -43,6 +44,8 @@ export function GuestsListPage() {
             type="search"
             aria-label="Buscar hóspedes"
             placeholder="Buscar por nome, CPF, e-mail ou telefone"
+            // A lista ocupa a coluna inteira; a busca não precisa de 1400 px.
+            className="lg:max-w-xl"
             value={term}
             onChange={(e) => setTerm(e.target.value)}
           />
@@ -50,23 +53,20 @@ export function GuestsListPage() {
           {filtered.length === 0 ? (
             <p className="px-1 text-sm text-gray-500">Nenhum hóspede corresponde à busca.</p>
           ) : (
-            <Card className="overflow-hidden">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-gray-200 bg-gray-50 text-gray-500">
-                  <tr>
-                    <th className="px-4 py-2 font-medium">Nome</th>
-                    <th className="px-4 py-2 font-medium">CPF</th>
-                    <th className="hidden px-4 py-2 font-medium sm:table-cell">Telefone</th>
-                    <th className="hidden px-4 py-2 font-medium sm:table-cell">E-mail</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((g) => (
-                    <GuestRow key={g.id} guest={g} onOpen={navigate} />
-                  ))}
-                </tbody>
-              </table>
-            </Card>
+            // O Table do @hotel/ui (F5): o cabeçalho copiado à mão acaba, e o cinza dele passa a 4,5:1.
+            <Table caption="Hóspedes cadastrados">
+              <THead>
+                <Th>Nome</Th>
+                <Th>CPF</Th>
+                <Th className="hidden lg:table-cell">Telefone</Th>
+                <Th className="hidden lg:table-cell">E-mail</Th>
+              </THead>
+              <tbody>
+                {filtered.map((g) => (
+                  <GuestRow key={g.id} guest={g} onOpen={navigate} />
+                ))}
+              </tbody>
+            </Table>
           )}
         </>
       )}

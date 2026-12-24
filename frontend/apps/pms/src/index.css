@@ -9,6 +9,17 @@
   body {
     @apply bg-gray-50 text-gray-900 antialiased;
   }
+  /* Barra fixa da nova reserva (abaixo do lg): o campo que recebe foco por Tab, ou o erro de envio, não
+     para atrás dela (WCAG 2.4.11; 🟡5 do qa-redteam da F5). Altura da barra (~4,6rem) + a de baixo do
+     celular (3rem) + folga; no md a barra de baixo some. */
+  html:has([data-area='confirmar-celular']) {
+    scroll-padding-bottom: 9rem;
+  }
+  @media (min-width: theme('screens.md')) {
+    html:has([data-area='confirmar-celular']) {
+      scroll-padding-bottom: 6rem;
+    }
+  }
 }
 
 /*
@@ -17,6 +28,15 @@
  * anima a entrada sem JS. Com movimento reduzido, só o esmaecer.
  */
 @layer components {
+  /* Quarto em manutenção na fita do Hoje (SPEC-10, F3): hachurado, para o bloqueio se ler pelo desenho e
+     não só pelo vermelho (DESIGN_PMS §5). */
+  .strip-hatch {
+    background: repeating-linear-gradient(
+      135deg,
+      theme('colors.status.maintenance') 0 6px,
+      theme('colors.status.maintenance / 82%') 6px 12px
+    );
+  }
   .sheet-up {
     transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms ease-out;
     @starting-style {

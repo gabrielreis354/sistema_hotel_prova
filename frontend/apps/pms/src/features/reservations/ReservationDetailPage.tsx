@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { decimalToCents, formatCpf, formatDateBR } from '@hotel/domain';
-import { ActionSlot, Button, Card, ErrorState, Section, Spinner, cn } from '@hotel/ui';
+import { ActionSlot, Button, Card, ErrorState, RoomNumber, Section, Spinner, cn } from '@hotel/ui';
 import { ApiError } from '../../lib/http.js';
 import { mutateOnce } from '../../lib/submitLock.js';
 import { useQueryClient } from '@tanstack/react-query';
@@ -13,6 +13,7 @@ import {
   buildBillTimeline,
   nextTab,
   officialBalanceCents,
+  checkOutConfirmVariant,
   primaryAction,
   reservationActions,
   safeNights,
@@ -27,7 +28,7 @@ import { BackLink, ButtonLink } from '../../components/links.js';
 import { LoadError } from '../../components/LoadError.js';
 
 type Tab = ReservationTab;
-type Confirming = null | 'check-out' | 'cancel';
+type Confirming = null | 'check-in' | 'check-out' | 'cancel';
 
 const DONE_MESSAGE: Record<ReservationTransition, string> = {
   'check-in': 'Check-in feito. O quarto passou a ocupado.',
@@ -47,11 +48,18 @@ export function ReservationDetailPage() {
   const bill = useBill(id);
   const transition = useTransitionReservation(id ?? '');
   const [confirming, setConfirming] = useState<Confirming>(null);
-  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string; action?: ReservationTransition } | null>(null);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
   // A confirmação do check-out nasce longe do botão do cabeçalho (aba Conta): o foco vai para ela e a
   // tela rola até lá. Sem isso o foco caía no body com o botão desabilitado (🟡-1 do qa-redteam de 15/11).
   const checkOutRef = useRef<HTMLHeadingElement>(null);
+  // Check-in e cancelar confirmam num painel logo abaixo das ações, e o foco vai para ele ao abrir:
+  // sem isso caía no body, com o botão que abriu desabilitado (respostas 4 e 6 do Gabriel, 26/11).
+  const checkInRef = useRef<HTMLParagraphElement>(null);
+  const cancelRef = useRef<HTMLParagraphElement>(null);
+  // Ao fechar o painel sem confirmar, o foco volta ao botão que o abriu (🟢6 do qa-redteam, 26/11).
+  const openerRef = useRef<HTMLElement | null>(null);
+  const [returnFocus, setReturnFocus] = useState(false);
   const role = useAuthStore((s) => s.user?.role);
   // Adianta o hotel emissor do comprovante (T-09.1): quem abre o comprovante vem desta tela, e
   // assim o nome já está no cache quando a recepção clica em Imprimir.
@@ -86,7 +94,7 @@ export function ReservationDetailPage() {
     mutateOnce(lock, transition.mutate, action, {
       onSuccess: () => {
         setConfirming(null);
-        setFeedback({ kind: 'ok', text: DONE_MESSAGE[action] });
+        setFeedback({ kind: 'ok', text: DONE_MESSAGE[action], action });
       },
       onError: (err) => {
         setConfirming(null);
@@ -97,6 +105,14 @@ export function ReservationDetailPage() {
 
   // Antes de qualquer return: hook depois de return antecipado muda a ordem entre renders.
   useEffect(() => {
+    if (!returnFocus || confirming !== null) return;
+    setReturnFocus(false);
+    openerRef.current?.focus();
+  }, [returnFocus, confirming]);
+
+  useEffect(() => {
+    if (confirming === 'check-in') checkInRef.current?.focus();
+    if (confirming === 'cancel') cancelRef.current?.focus();
     if (confirming !== 'check-out') return;
     checkOutRef.current?.focus();
     checkOutRef.current?.scrollIntoView({ block: 'center' });
@@ -105,7 +121,7 @@ export function ReservationDetailPage() {
   if (reservation.isPending) return <Spinner label="Carregando reserva…" />;
   if (reservation.isError || !reservation.data) {
     return (
-      <div className="mx-auto max-w-3xl">
+      <div className="max-w-5xl">
         <LoadError
           error={reservation.error}
           notFound="Reserva não encontrada — ela pode ter sido excluída."
@@ -124,12 +140,26 @@ export function ReservationDetailPage() {
   const balance = bill.data ? officialBalanceCents(bill.data) : null;
   const busy = transition.isPending;
   const rooms = r.rooms && r.rooms.length > 0 ? r.rooms : r.room ? [r.room] : [];
+  const mainRoom = rooms.find((x) => x.id === r.room_id) ?? rooms[0];
+  // O check-in ocupa todos os quartos da reserva: a confirmação cita todos, o principal primeiro (🟢7).
+  const roomNumbers = [mainRoom, ...rooms.filter((x) => x !== mainRoom)].flatMap((x) => (x?.number ? [x.number] : []));
   const receiving = canReceivePayment({ status: r.status, balanceCents: balance, role, billFailed: bill.isError });
 
   // Uma ação principal por tela (T-08.3): vai para o cabeçalho, ao lado do saldo, em primary. Com
   // saldo a receber, na aba Conta a principal é o "Registrar pagamento" (decisão de 16/11); no Resumo
   // o formulário não aparece, e o check-out segue principal — ele próprio leva à Conta (redteam da T-08.6).
   const primary = primaryAction(actions, { paymentDue: receiving && tab === 'conta' });
+
+  function openCheckIn(event: MouseEvent<HTMLElement>) {
+    openerRef.current = event.currentTarget;
+    setFeedback(null);
+    setConfirming('check-in');
+  }
+
+  function closePanel() {
+    setConfirming(null);
+    setReturnFocus(true);
+  }
 
   function openCheckOut() {
     setFeedback(null);
@@ -138,69 +168,79 @@ export function ReservationDetailPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    // Alinhado à esquerda, na mesma borda do Hoje e do topo, com até 1024 px de leitura (R-7; decisão do
+    // Sirlande de 25/11): centralizado, o conteúdo "pulava" de largura ao trocar de tela.
+    <div className="max-w-5xl space-y-4">
       <BackLink to="/reservas">← Reservas</BackLink>
 
       {/* Cabeçalho fixo acima das abas: quem, situação e saldo (CA-05.2.i). */}
-      <Card className="flex flex-wrap items-start justify-between gap-4 p-4">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-title">{r.guest?.full_name ?? 'Hóspede removido'}</h1>
-            <ReservationStatusBadge status={r.status} />
+      <Card className="space-y-4 p-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-3">
+            {/* O principal (room_id), como no Hoje e no "(principal)" da seção Quartos: a lista `rooms` não vem
+                ordenada, e o primeiro dela podia ser um quarto extra (🟡2 do qa-redteam da F4). */}
+            {mainRoom?.number && <RoomNumber number={mainRoom.number} className="h-12 min-w-12 text-base" />}
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-title">{r.guest?.full_name ?? 'Hóspede removido'}</h1>
+                <ReservationStatusBadge status={r.status} />
+              </div>
+              <p className="text-sm text-gray-600 tabular-nums">
+                Quarto {rooms.map((x) => x.number).join(', ') || '—'} ·{' '}
+                {r.check_in_date && r.check_out_date
+                  ? `${formatDateBR(r.check_in_date)} → ${formatDateBR(r.check_out_date)}`
+                  : '—'}
+                {nights !== null && ` · ${nights} ${nights === 1 ? 'diária' : 'diárias'}`}
+              </p>
+            </div>
           </div>
-          <p className="text-sm text-gray-600 tabular-nums">
-            Quarto {rooms.map((x) => x.number).join(', ') || '—'} ·{' '}
-            {r.check_in_date && r.check_out_date
-              ? `${formatDateBR(r.check_in_date)} → ${formatDateBR(r.check_out_date)}`
-              : '—'}
-            {nights !== null && ` · ${nights} ${nights === 1 ? 'diária' : 'diárias'}`}
-          </p>
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:items-end">
+            <div className="sm:text-right" aria-live="polite">
+              <p className="text-overline uppercase text-gray-600">
+                {balance !== null && balance < 0 ? 'A devolver' : 'Saldo da estadia'}
+              </p>
+              {bill.isPending && <p className="text-sm text-gray-500">calculando…</p>}
+              {bill.isError && <p className="text-sm text-status-maintenance">indisponível</p>}
+              {balance !== null && (
+                <Money cents={Math.abs(balance)} className="text-2xl font-semibold text-gray-900" />
+              )}
+              {/* Verde só no ponto: o texto em gray-700 passa de 4,5:1 (o verde do preset dá 3,3). */}
+              {balance === 0 && (
+                <p className="flex items-center gap-1.5 text-xs font-medium text-gray-700 sm:justify-end">
+                  <span className="h-2 w-2 rounded-full bg-status-occupied" aria-hidden="true" />
+                  Conta quitada
+                </p>
+              )}
+            </div>
+            {primary === 'check-in' && (
+              <Button block className="sm:w-auto" disabled={busy || confirming === 'check-in'} onClick={openCheckIn}>
+                Fazer check-in
+              </Button>
+            )}
+            {primary === 'check-out' && (
+              <Button block className="sm:w-auto" disabled={busy || confirming === 'check-out'} onClick={openCheckOut}>
+                Fazer check-out
+              </Button>
+            )}
+          </div>
         </div>
-        <div className="flex w-full flex-col gap-3 sm:w-auto sm:items-end">
-        <div className="sm:text-right" aria-live="polite">
-          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
-            {balance !== null && balance < 0 ? 'A devolver' : 'Saldo da estadia'}
-          </p>
-          {bill.isPending && <p className="text-sm text-gray-500">calculando…</p>}
-          {bill.isError && <p className="text-sm text-status-maintenance">indisponível</p>}
-          {balance !== null && (
-            <Money cents={Math.abs(balance)} className="text-2xl font-semibold text-gray-900" />
-          )}
-          {/* Verde só no ponto: o texto em gray-700 passa de 4,5:1 (o verde do preset dá 3,3). */}
-          {balance === 0 && (
-            <p className="flex items-center gap-1.5 text-xs font-medium text-gray-700 sm:justify-end">
-              <span className="h-2 w-2 rounded-full bg-status-occupied" aria-hidden="true" />
-              Conta quitada
-            </p>
-          )}
-        </div>
-          {primary === 'check-in' && (
-            <Button block className="sm:w-auto" disabled={busy} onClick={() => run('check-in')}>
-              {busy && transition.variables === 'check-in' ? 'Fazendo check-in…' : 'Fazer check-in'}
-            </Button>
-          )}
-          {primary === 'check-out' && (
-            <Button block className="sm:w-auto" disabled={busy || confirming === 'check-out'} onClick={openCheckOut}>
-              Fazer check-out
-            </Button>
-          )}
-        </div>
-      </Card>
 
-      {/* Demais ações: secundárias, desabilitadas COM o motivo e nunca escondidas (CA-05.2.e,
-          CA-08.f). Cancelar fica por último e nunca no lugar da ação principal (T-08.3). */}
-      <Card className="p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
+        {/* Demais ações: secundárias, desabilitadas COM o motivo e nunca escondidas (CA-05.2.e,
+            CA-08.f). Cancelar fica por último e nunca no lugar da ação principal (T-08.3). Ficam no
+            próprio cabeçalho, sob um fio, compactas e em 2 colunas no celular (decisão de 25/11): no
+            cartão separado viravam uma coluna longa antes da conta. */}
+        <div className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-gray-200 pt-3 sm:flex sm:flex-wrap sm:items-start">
           {primary !== 'check-in' && (
-            <ActionSlot id="acao-checkin" state={actions.checkIn} className="sm:max-w-60">
+            <ActionSlot id="acao-checkin" state={actions.checkIn} className="min-w-0 sm:max-w-60">
               {(describedBy) => (
                 <Button
                   block
                   variant="secondary"
+                  size="compact"
                   className={SECONDARY_ACTION}
                   aria-describedby={describedBy}
-                  disabled={!actions.checkIn.enabled || busy}
-                  onClick={() => run('check-in')}
+                  disabled={!actions.checkIn.enabled || busy || confirming === 'check-in'}
+                  onClick={openCheckIn}
                 >
                   Fazer check-in
                 </Button>
@@ -208,11 +248,12 @@ export function ReservationDetailPage() {
             </ActionSlot>
           )}
           {primary !== 'check-out' && (
-            <ActionSlot id="acao-checkout" state={actions.checkOut} className="sm:max-w-60">
+            <ActionSlot id="acao-checkout" state={actions.checkOut} className="min-w-0 sm:max-w-60">
               {(describedBy) => (
                 <Button
                   block
                   variant="secondary"
+                  size="compact"
                   className={SECONDARY_ACTION}
                   aria-describedby={describedBy}
                   disabled={!actions.checkOut.enabled || busy || confirming === 'check-out'}
@@ -223,15 +264,17 @@ export function ReservationDetailPage() {
               )}
             </ActionSlot>
           )}
-          <ActionSlot id="acao-cancelar" state={actions.cancel} className="sm:max-w-60">
+          <ActionSlot id="acao-cancelar" state={actions.cancel} className="min-w-0 sm:max-w-60">
             {(describedBy) => (
               <Button
                 block
                 variant="secondary"
+                size="compact"
                 className={SECONDARY_ACTION}
                 aria-describedby={describedBy}
                 disabled={!actions.cancel.enabled || busy || confirming === 'cancel'}
-                onClick={() => {
+                onClick={(event) => {
+                  openerRef.current = event.currentTarget;
                   setFeedback(null);
                   setConfirming('cancel');
                 }}
@@ -242,9 +285,35 @@ export function ReservationDetailPage() {
           </ActionSlot>
         </div>
 
+        {/* O check-in não se desfaz: o quarto fica ocupado e a cobrança de sinal pendente é cancelada. Mesma
+            confirmação na linha do painel Hoje (#140), que o detalhe nunca teve (resposta 4 do Gabriel, 26/11). */}
+        {confirming === 'check-in' && (
+          <div className="space-y-3 rounded-md border border-brand/40 bg-brand/5 p-3">
+            <p ref={checkInRef} tabIndex={-1} className="text-sm text-gray-800 focus:outline-none">
+              Fazer o check-in de <strong>{r.guest?.full_name ?? 'hóspede'}</strong>
+              {roomNumbers.length > 0 && (
+                <>
+                  {roomNumbers.length === 1 ? ' no quarto ' : ' nos quartos '}
+                  <strong>{listPt(roomNumbers)}</strong>
+                </>
+              )}
+              ? {roomNumbers.length > 1 ? 'Os quartos passam' : 'O quarto passa'} a ocupado. Não dá para desfazer.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {/* Acompanha a regra do botão que abriu: se o quarto ficou ocupado com o painel aberto, não envia (🟢5). */}
+              <Button disabled={busy || !actions.checkIn.enabled} onClick={() => run('check-in')}>
+                {busy ? 'Fazendo check-in…' : 'Confirmar check-in'}
+              </Button>
+              <Button variant="ghost" disabled={busy} onClick={closePanel}>
+                Voltar
+              </Button>
+            </div>
+          </div>
+        )}
+
         {confirming === 'cancel' && (
-          <div className="mt-4 space-y-3 rounded-md border border-status-maintenance/40 bg-status-maintenance/5 p-3">
-            <p className="text-sm text-gray-800">
+          <div className="space-y-3 rounded-md border border-status-maintenance/40 bg-status-maintenance/5 p-3">
+            <p ref={cancelRef} tabIndex={-1} className="text-sm text-gray-800 focus:outline-none">
               Cancelar a reserva de <strong>{r.guest?.full_name}</strong>? O quarto volta a ficar livre no período e as
               contas da estadia fecham. Não dá para desfazer.
             </p>
@@ -252,7 +321,7 @@ export function ReservationDetailPage() {
               <Button variant="danger" disabled={busy} onClick={() => run('cancel')}>
                 {busy ? 'Cancelando…' : 'Sim, cancelar reserva'}
               </Button>
-              <Button variant="ghost" disabled={busy} onClick={() => setConfirming(null)}>
+              <Button variant="ghost" disabled={busy} onClick={closePanel}>
                 Manter reserva
               </Button>
             </div>
@@ -260,10 +329,16 @@ export function ReservationDetailPage() {
         )}
 
         {feedback && (
-          <div className="mt-4">
+          <div className="space-y-2">
             <Notice ref={feedbackRef} tone={feedback.kind === 'error' ? 'error' : 'success'}>
               {feedback.text}
             </Notice>
+            {/* Depois do check-out, o passo seguinte é entregar o papel (critique da F4, P3). */}
+            {feedback.kind === 'ok' && feedback.action === 'check-out' && (
+              <ButtonLink to={`/reservas/${r.id}/comprovante`} variant="secondary" size="compact">
+                Imprimir comprovante
+              </ButtonLink>
+            )}
           </div>
         )}
       </Card>
@@ -371,7 +446,7 @@ export function ReservationDetailPage() {
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
-                <Button disabled={busy || !bill.data} onClick={() => run('check-out')}>
+                <Button variant={checkOutConfirmVariant(balance, receiving)} disabled={busy || !bill.data} onClick={() => run('check-out')}>
                   {busy ? 'Fazendo check-out…' : 'Confirmar check-out'}
                 </Button>
                 <Button variant="ghost" disabled={busy} onClick={() => setConfirming(null)}>
@@ -398,7 +473,7 @@ export function ReservationDetailPage() {
           <Card className="space-y-3 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-section text-gray-800">Conta da estadia</h2>
-              <ButtonLink to={`/reservas/${r.id}/comprovante`} variant="secondary" className="min-h-touch xl:min-h-0 xl:py-1.5 xl:text-sm">
+              <ButtonLink to={`/reservas/${r.id}/comprovante`} variant="secondary" className="min-h-touch desk:min-h-0 xl:py-1.5 xl:text-sm">
                 Comprovante para imprimir
               </ButtonLink>
             </div>
@@ -421,8 +496,8 @@ export function ReservationDetailPage() {
   );
 }
 
-/** Ação secundária: 48 px no celular e no tablet, compacta só a partir de xl (GUIA §3, regra 9). */
-const SECONDARY_ACTION = 'xl:h-9 xl:min-h-0 xl:px-3 xl:text-sm';
+/** Ação secundária: 48 px no celular e no tablet, compacta só com mouse a partir de 1280 px (desk, R-3; GUIA §3, regra 9). */
+const SECONDARY_ACTION = 'sm:w-auto';
 
 function TabButton({
   id,
@@ -454,4 +529,9 @@ function TabButton({
       {children}
     </Button>
   );
+}
+
+/** "101", "101 e 102", "101, 102 e 103". */
+function listPt(items: readonly string[]): string {
+  return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`;
 }

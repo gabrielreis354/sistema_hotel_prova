@@ -31,20 +31,23 @@ Até 10/12, nenhuma além de `lucide-react` para ícones (com texto ao lado e `a
 
 | Componente | Para quê | Quando **não** usar |
 |---|---|---|
-| `Button` | Ação. Variantes `primary`, `secondary`, `ghost`, `danger`; tamanhos `comfortable` (mobile, alvo ≥ 48px) e `compact` (tabela e rack no desktop) | Navegação — use `Link` do router. Um `Button` que só navega quebra abrir em nova aba. Link com cara de botão: `ButtonLink` do app (`apps/pms/src/components/links.tsx`) |
+| `Button` | Ação. Variantes `primary`, `secondary` (branco com borda, desde a F2 da SPEC-10), `ghost`, `danger`, com o anel de foco da marca; tamanhos `comfortable` (mobile, alvo ≥ 48px) e `compact` (48 px no toque, 36 px com mouse: tabela, rack e a ação do `PageHeader`) | Navegação — use `Link` do router. Um `Button` que só navega quebra abrir em nova aba. Link com cara de botão: `ButtonLink` do app (`apps/pms/src/components/links.tsx`) |
 | `buttonClasses` | As classes do `Button` (mesmas variantes) para outro elemento. Existe para o `ButtonLink` do app, que é `<a>` do roteador — o `@hotel/ui` não depende de react-router (T-08.6) | Para recriar um botão com `<div>` ou `<span>`: use o `Button` |
-| `Input` | Campo de texto. Foco visível, estado de erro por `aria-invalid` | Sozinho num formulário — envolva em `Field`, senão o campo fica sem rótulo |
+| `Input` | Campo de texto. 48 px no toque e altura natural com mouse (F2 da SPEC-10: não repita o alvo na tela). Foco visível, estado de erro por `aria-invalid` | Sozinho num formulário — envolva em `Field`, senão o campo fica sem rótulo |
 | `Field` | Rótulo + controle + mensagem de erro, com `htmlFor` ligado | Texto de ajuda que não é erro; isso ainda não existe e precisa de variante nova |
 | `StatusBadge` | Status com ponto colorido **e** rótulo textual sempre juntos. Quarto: `status={room.status}`. Outro status (reserva, parcela): `tone` (`StatusTone` de `@hotel/domain`) + `label`, escolhidos pelo módulo dono do status | Para *escolher* status num formulário — selo é leitura, não controle. Nem com cor fora dos `StatusTone`: tom novo entra primeiro no preset e no `STATUS_TONES` |
 | `Card` | Contêiner de conteúdo, borda e fundo padrão | Como moldura de tudo. Borda, fundo e sombra dizem "objeto separado" — usar em todo bloco achata a hierarquia |
 | `Spinner` | Carregando, com `role="status"` e rótulo acessível | Espera longa em tela cheia — aí o certo é *skeleton*, que ainda não existe |
-| `EmptyState` | Lista vazia, com título, descrição e **ação sugerida** | Erro. Vazio e erro são coisas diferentes: vazio ensina o próximo passo, erro diz o que fazer para recuperar |
-| `ErrorState` | Erro com mensagem (`role="alert"`) e botão "Tentar de novo" | Erro de campo de formulário — isso é o `error` do `Field`. Vazio — isso é o `EmptyState` |
+| `EmptyState` | Lista vazia, com título, descrição, **ação sugerida** e, se quiser, um ícone que diz de que lista é o vazio | Erro. Vazio e erro são coisas diferentes: vazio ensina o próximo passo, erro diz o que fazer para recuperar |
+| `ErrorState` | Erro com mensagem (`role="alert"`) e botão "Tentar de novo", na mesma faixa do `Notice` de erro (`noticeFrame`) | Erro de campo de formulário — isso é o `error` do `Field`. Vazio — isso é o `EmptyState` |
 | `Money` | Valor em reais a partir de **centavos** (`decimalToCents` antes): tabular, duas casas, sem quebrar. Promovido na T-05.3 | Para converter o DECIMAL — isso é do `@hotel/domain`. Nem para percentual ou quantidade |
 | `Notice` | Aviso de resultado de uma ação (`success` → `role="status"`, `error` → `role="alert"`), focável para o leitor de tela anunciar. Promovido na T-05.3 | Erro de carregamento com "tentar de novo" — isso é o `ErrorState` |
 | `ActionSlot` | Ação + o **motivo** quando está desabilitada, ligado por `aria-describedby` (RNF-026). Promovido na T-05.3 | Ação que o papel nunca terá — essa não aparece; o slot é para "agora não dá" |
 | `cn` | Junta classes condicionalmente (utilitário, não componente) | — |
-| `PageHeader` | Topo de toda página (T-08.5): título de 20 px, contexto curto embaixo (data, contagem) e a ação principal à direita; no celular a ação desce, na largura toda | Título de seção dentro da página — use `Section`. E não ponha duas ações `primary` nele: a segunda é `secondary` (GUIA, regra 1) |
+| `PageHeader` | Topo de toda página (T-08.5): título de 20 px, contexto curto embaixo (data, contagem) e a ação principal à direita, sempre `size="compact"` (um teste varre isso); no celular a ação desce, na largura toda | Título de seção dentro da página — use `Section`. E não ponha duas ações `primary` nele: a segunda é `secondary` (GUIA, regra 1) |
+| `RoomNumber` | O número do quarto em destaque, à esquerda da linha ou do cabeçalho (Hoje e detalhe da reserva). Decorativo: o texto ao lado diz o quarto | Como única informação do quarto: ele é `aria-hidden` |
+| `Table` (`THead`, `Th`, `Tr`, `Td`) | Tabela densa do balcão: legenda para o leitor de tela, cabeçalho cinza legível, valor à direita com `align="right"`. Promovido na F5 da SPEC-10 (quartos, categorias, reservas, hóspedes) | Lista que no celular vira cartão; e não esqueça o `caption` |
+| `SegmentedControl` | Escolha de uma entre poucas opções que **filtra** o que está embaixo (período das reservas, meses do gráfico). Ativo tingido, `aria-pressed` | Ação ("faça isto") é `Button`; trocar de tela é aba ou link |
 | `Section` | Bloco só de leitura: título de seção e um fio em cima, sem cartão (ficha do hóspede, resumo da reserva) | O que pede atenção ou recebe dado — formulário, confirmação, pagamento: isso é `Card` |
 
 ---
@@ -54,7 +57,7 @@ Até 10/12, nenhuma além de `lucide-react` para ícones (com texto ao lado e `a
 Registrados porque já se sabe que vão ser precisos por mais de um módulo. Quem chegar
 primeiro cria local; o segundo promove.
 
-> **Primeira versão local já existe** para `Table` e `Select` em
+> **Primeira versão local já existe** para `Select` em
 > `apps/pms/src/features/rooms/components/` (T-05.1, 21/10). Quem precisar no segundo módulo
 > promove de lá, em vez de recriar. O `Money` local de quartos virou `DecimalMoney` na T-08.6
 > (recebe o DECIMAL em texto; o `Money` daqui recebe centavos), e o `Notice` local da comanda
@@ -63,7 +66,6 @@ primeiro cria local; o segundo promove.
 
 | Falta | Quem vai precisar | Observação |
 |---|---|---|
-| `Table` | reservas, hóspedes, financeiro, B2B | Cabeçalho, coluna que some no mobile, estado vazio embutido |
 | `DateRangePicker` | reservas, rack, indicadores | Todo filtro por período do sistema |
 | `Skeleton` | listas e rack | Espera longa sem tela em branco |
 | `Select` | reservas, comanda, configurações | Lista de escolha com o visual do `Input`. Hoje só existe a versão local da T-05.1 |

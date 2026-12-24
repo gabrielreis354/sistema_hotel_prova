@@ -3,7 +3,7 @@ import { LogIn, LogOut, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { formatDateBR, formatDateTimeBR } from '@hotel/domain';
-import { ActionSlot, Button, Money, Spinner, StatusBadge, cn } from '@hotel/ui';
+import { ActionSlot, Button, Money, RoomNumber, Spinner, StatusBadge, cn } from '@hotel/ui';
 import { ApiError } from '../../../lib/http.js';
 import { useOnline } from '../../../lib/online.js';
 import { mutateOnce, promiseOnce } from '../../../lib/submitLock.js';
@@ -35,11 +35,11 @@ import { ButtonLink } from '../../../components/links.js';
 export type Feedback = { kind: 'success' | 'error'; text: string };
 type OnResult = (f: Feedback) => void;
 
-/** Botão de ação da linha: 48 px no celular e no tablet (toque), mais baixo só no desktop (≥ 1280). */
-const ROW_ACTION = 'w-full sm:w-auto xl:min-h-0 xl:h-10 xl:text-sm';
+/** Botão de ação da linha: 48 px no celular e no tablet (toque), mais baixo só com mouse a partir de 1280 px (desk, R-3). */
+const ROW_ACTION = 'w-full sm:w-auto desk:min-h-0 desk:h-10 xl:text-sm';
 
 /** Botão que abre a ação da linha (T-08.4): secundário, com ícone, embaixo do texto no celular. */
-const ROW_TRIGGER = 'w-full sm:w-auto sm:px-3 xl:min-h-0 xl:h-10 xl:text-sm';
+const ROW_TRIGGER = 'w-full sm:w-auto sm:px-3 desk:min-h-0 desk:h-10 xl:text-sm';
 
 /** Ícone da ação de linha: traço fino, sempre com o rótulo ao lado (GUIA, regra 5). */
 const ICON = 'size-4 shrink-0';
@@ -90,7 +90,7 @@ export function RowList<T>({ items, children }: { items: readonly T[]; children:
           variant="ghost"
           // scroll-mt: ao recolher, o botão sobe até o topo, onde o aviso fixo do painel (sticky
           // top-2, ≥ 48 px) o cobriria inteiro. A margem o deixa abaixo do aviso (🟡 do red team).
-          className="w-full scroll-mt-28 text-brand xl:min-h-0 xl:h-9 xl:text-sm"
+          className="w-full scroll-mt-28 text-brand desk:min-h-0 desk:h-9 xl:text-sm"
           aria-expanded={expanded}
           aria-controls={listId}
           onClick={() => {
@@ -109,13 +109,20 @@ export function RowList<T>({ items, children }: { items: readonly T[]; children:
  * Casca da linha: quem/onde à esquerda, ação à direita (embaixo, na largura toda, no celular).
  * `panel` aparece embaixo da linha: é onde fica a confirmação das ações sem volta.
  */
-function Row({ children, action, panel }: { children: ReactNode; action?: ReactNode; panel?: ReactNode }) {
+function Row({ room, children, action, panel }: { room?: string; children: ReactNode; action?: ReactNode; panel?: ReactNode }) {
   return (
     <li className="py-2 sm:py-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-        {/* Uma linha por item a partir de xl (T-08.4): nome, selos e quarto lado a lado. */}
-        <div className="flex min-w-0 flex-col gap-1 xl:flex-row xl:flex-wrap xl:items-center xl:gap-x-3">{children}</div>
-        {action && <div className="shrink-0">{action}</div>}
+        <div className="flex min-w-0 items-start gap-3 xl:items-center">
+          {/* Número do quarto em destaque (protótipo de 22/11): a recepção acha a linha pelo quarto. O texto
+              da linha já diz "Quarto 101", então o selo é só visual. */}
+          {room !== undefined && <RoomNumber number={room} />}
+          {/* Uma linha por item a partir de xl (T-08.4): nome, selos e quarto lado a lado. */}
+          <div className="flex min-w-0 flex-col gap-1 xl:flex-row xl:flex-wrap xl:items-center xl:gap-x-3">{children}</div>
+        </div>
+        {/* Largura máxima: o motivo do botão desabilitado ("Reserva vencida: …") quebra embaixo dele em vez de
+            alargar a coluna e espremer nome, selo e quarto em quatro linhas (26/11). */}
+        {action && <div className="shrink-0 sm:max-w-60">{action}</div>}
       </div>
       {panel}
     </li>
@@ -181,7 +188,7 @@ function GuestLink({ reservation }: { reservation: ReservationListItem }) {
   return (
     <Link
       to={`/reservas/${reservation.id}`}
-      className="inline-flex min-h-touch items-center font-medium text-gray-900 underline-offset-2 hover:text-brand hover:underline xl:min-h-0"
+      className="inline-flex min-h-touch items-center font-medium text-gray-900 underline-offset-2 hover:text-brand hover:underline desk:min-h-0"
     >
       {reservation.guest?.full_name ?? 'Hóspede removido'}
     </Link>
@@ -254,6 +261,7 @@ export function ArrivalItem({
 
   return (
     <Row
+      room={r.room?.number ?? '—'}
       action={
         <ActionSlot id={slot} state={checkIn}>
           {(describedBy) => (
@@ -336,6 +344,7 @@ export function DepartureItem({ row, onResult }: { row: DepartureRow<Reservation
 
   return (
     <Row
+      room={r.room?.number ?? '—'}
       action={
         <ActionSlot id={slot} state={checkOut}>
           {(describedBy) => (
@@ -405,7 +414,7 @@ export function DepartureItem({ row, onResult }: { row: DepartureRow<Reservation
 
 export function InHouseItem({ reservation }: { reservation: ReservationListItem }) {
   return (
-    <Row>
+    <Row room={reservation.room?.number ?? '—'}>
       <GuestLink reservation={reservation} />
       <StayLine reservation={reservation}>
         {reservation.check_out_date && ` · saída ${formatDateBR(reservation.check_out_date)}`}
@@ -425,10 +434,9 @@ export function CleaningItem({ room, onResult }: { room: CleaningRoom; onResult:
   // "Liberando…" sem fim (QA de 24/11, 🟢-3). Offline antes de confirmar, nem deixa enviar.
   const online = useOnline();
   const [confirming, setConfirming] = useState(false);
-  // A lista vem do analytics-service, que só tira o quarto quando o evento chega: por alguns
-  // segundos, a linha continua aqui depois do sucesso. Guardar a limpeza que foi liberada impede
-  // um segundo envio (409) nesse intervalo. Se o quarto voltar para a limpeza, `since` muda e a
-  // ação reabre.
+  // A lista vem dos quartos do core desde 26/11, e o liberar recarrega ['rooms']: a linha some logo.
+  // Até a recarga chegar, guardar a limpeza que foi liberada impede um segundo envio (409). Se o
+  // quarto voltar para a limpeza, `since` muda e a ação reabre.
   const [releasedFor, setReleasedFor] = useState<string | null>(null);
   const released = releasedFor === (room.since ?? '');
   const panelId = `limpeza-${room.id}-confirmacao`;
@@ -454,6 +462,7 @@ export function CleaningItem({ room, onResult }: { room: CleaningRoom; onResult:
 
   return (
     <Row
+      room={room.number}
       action={
         <Button
           variant="secondary"
@@ -494,7 +503,13 @@ export function CleaningItem({ room, onResult }: { room: CleaningRoom; onResult:
       </HeadLine>
       <p className="text-sm text-gray-700">
         {room.category}
-        {room.since && ` · em limpeza desde ${formatDateTimeBR(room.since)}`}
+        {/* Data e hora juntas: a hora não quebra sozinha na linha de baixo (overlay do critique da F3). */}
+        {room.since && (
+          <>
+            {' · em limpeza desde '}
+            <span className="whitespace-nowrap">{formatDateTimeBR(room.since)}</span>
+          </>
+        )}
       </p>
     </Row>
   );

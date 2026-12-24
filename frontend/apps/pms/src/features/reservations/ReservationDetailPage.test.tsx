@@ -33,7 +33,7 @@ async function renderDetail(status: string, { aba }: { aba?: 'conta' } = {}) {
     total_amount: '300.00',
     room_id: 'r1',
     guest: { id: 'g1', full_name: 'Maria Oliveira', cpf: '12345678901' },
-    rooms: [{ id: 'r1', number: '101' }],
+    rooms: [{ id: 'r9', number: '109' }, { id: 'r1', number: '101' }],
   };
   const bill = { status, check_in_date: '2026-11-20', check_out_date: '2026-11-22', room_total: 300, balance_due: 300, consumptions: [], payments: [] };
   api.GET.mockImplementation(async (path: string) => {
@@ -125,5 +125,55 @@ describe('ReservationDetailPage — regra dos hooks', () => {
     expect(firstReturn).toBeGreaterThan(0);
     const hooksAfter = body.slice(firstReturn).match(/\buse[A-Z]\w*\(/g) ?? [];
     expect(hooksAfter).toEqual([]);
+  });
+});
+
+describe('cabeçalho da reserva (SPEC-10, F4)', () => {
+  it('o número do quarto em destaque e as ações secundárias no próprio cabeçalho, antes das abas', async () => {
+    const html = await renderDetail('CHECKED_IN');
+    expect(html).toContain('aria-hidden="true" title="101"');
+    const cabecalho = html.slice(0, html.indexOf('role="tablist"'));
+    // Um cartão só antes das abas: as secundárias saíram do cartão próprio (decisão de 25/11).
+    expect(cabecalho.match(/rounded-lg border border-gray-200 bg-white/g)?.length).toBe(1);
+    expect(cabecalho).toContain('acao-cancelar-motivo');
+    // Dentro do cartão (sob o fio do próprio cabeçalho), e o primário vem antes das secundárias.
+    const cartao = cabecalho.slice(cabecalho.indexOf('rounded-lg border border-gray-200 bg-white'));
+    expect(cartao).toMatch(/border-t border-gray-200 pt-3[^]*acao-cancelar/);
+    expect(cartao.indexOf('Fazer check-out')).toBeLessThan(cartao.indexOf('acao-checkin'));
+  });
+
+  it('alinhado à esquerda, com até 1024 px (R-7): sem o mx-auto que centralizava', async () => {
+    const html = await renderDetail('CHECKED_IN');
+    const raiz = html.match(/<div class="([^"]*)"/)?.[1] ?? '';
+    expect(raiz.split(' ')).toContain('max-w-5xl');
+    expect(raiz.split(' ')).not.toContain('mx-auto');
+  });
+});
+
+// Respostas 4 e 6 do Gabriel (26/11). Os testes renderizam no servidor e não clicam: o que se prova
+// aqui é que nenhum botão faz o check-in direto e que os painéis recebem o foco ao abrir.
+describe('check-in com confirmação e foco nos painéis (respostas 4 e 6 do Gabriel)', () => {
+  const codigo = readFileSync(new URL('./ReservationDetailPage.tsx', import.meta.url), 'utf8');
+
+  it('o check-in só é enviado pelo "Confirmar check-in" do painel', () => {
+    expect(codigo.match(/run\('check-in'\)/g)).toHaveLength(1);
+    const painel = codigo.slice(codigo.indexOf("{confirming === 'check-in' && ("), codigo.indexOf("{confirming === 'cancel' && ("));
+    expect(painel).toContain("run('check-in')");
+    expect(painel).toContain('Confirmar check-in');
+    // Os dois botões "Fazer check-in" (principal e secundário) só abrem o painel.
+    expect(codigo.match(/onClick=\{openCheckIn\}/g)).toHaveLength(2);
+  });
+
+  it('os painéis de check-in e de cancelar recebem o foco ao abrir', () => {
+    expect(codigo).toMatch(/ref=\{checkInRef\} tabIndex=\{-1\}/);
+    expect(codigo).toMatch(/ref=\{cancelRef\} tabIndex=\{-1\}/);
+    expect(codigo).toContain("if (confirming === 'check-in') checkInRef.current?.focus();");
+    expect(codigo).toContain("if (confirming === 'cancel') cancelRef.current?.focus();");
+  });
+
+  it('CONFIRMED: a tela abre com "Fazer check-in" e sem o painel', async () => {
+    const html = await renderDetail('CONFIRMED');
+    expect(html).toContain('Fazer check-in');
+    expect(html).not.toContain('Confirmar check-in');
   });
 });
