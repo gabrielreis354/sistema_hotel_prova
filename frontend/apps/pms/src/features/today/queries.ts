@@ -1,6 +1,4 @@
-import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { todayISO } from '@hotel/domain';
 import { useAuthStore } from '../../stores/auth.js';
 import { getTodayAlerts, listArrivals, listInHouse } from './todayApi.js';
 
@@ -26,19 +24,6 @@ export const REFRESH = 60_000;
 
 function useScope(): string {
   return useAuthStore((s) => s.user?.id ?? 'anon');
-}
-
-/**
- * O dia do hotel (America/Sao_Paulo), conferido a cada minuto: o painel aberto à meia-noite
- * passa para o dia seguinte sozinho, em vez de continuar mostrando as chegadas de ontem.
- */
-export function useHotelToday(): string {
-  const [today, setToday] = useState(todayISO);
-  useEffect(() => {
-    const timer = window.setInterval(() => setToday(todayISO()), REFRESH);
-    return () => window.clearInterval(timer);
-  }, []);
-  return today;
 }
 
 export function useInHouse() {

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { LogIn, LogOut, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { formatDateBR, formatDateTimeBR } from '@hotel/domain';
+import { formatDateBR, formatDateTimeBR, type CheckInClock } from '@hotel/domain';
 import { ActionSlot, Button, Money, Spinner, StatusBadge, cn } from '@hotel/ui';
 import { ApiError } from '../../../lib/http.js';
 import { useOnline } from '../../../lib/online.js';
@@ -235,17 +235,20 @@ function useRowTransition(reservation: ReservationListItem, onResult: OnResult) 
 export function ArrivalItem({
   row,
   today,
+  clock,
   onResult,
 }: {
   row: ArrivalRow<ReservationListItem>;
-  /** O mesmo "hoje" do painel (useHotelToday), para a janela do check-in não divergir da lista. */
+  /** O mesmo "hoje" do painel (useHotelClock), para a janela do check-in não divergir da lista. */
   today: string;
+  /** A hora e o horário de saída do hotel: a chegada de madrugada no dia da saída habilita (T-12.2). */
+  clock?: CheckInClock;
   onResult: OnResult;
 }) {
   const r = row.reservation;
   const [confirming, setConfirming] = useState(false);
   const { run, busy } = useRowTransition(r, onResult);
-  const allowed = reservationActions(r.status, r, today).checkIn;
+  const allowed = reservationActions(r.status, r, today, clock).checkIn;
   const blocked = allowed.enabled ? checkInBlockedReason(r.room) : null;
   const checkIn = blocked ? { enabled: false, reason: blocked } : allowed;
   const slot = `chegada-${r.id}`;

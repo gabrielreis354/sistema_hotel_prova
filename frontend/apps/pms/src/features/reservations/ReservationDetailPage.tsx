@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { decimalToCents, formatCpf, formatDateBR } from '@hotel/domain';
+import { DEFAULT_CHECK_OUT_TIME, decimalToCents, formatCpf, formatDateBR } from '@hotel/domain';
 import { ActionSlot, Button, Card, ErrorState, Section, Spinner, cn } from '@hotel/ui';
 import { ApiError } from '../../lib/http.js';
 import { mutateOnce } from '../../lib/submitLock.js';
+import { useHotelClock } from '../../lib/hotelClock.js';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../../stores/auth.js';
-import { canReadMyTenant, myTenantOptions } from '../tenant/index.js';
+import { canReadMyTenant, myTenantOptions, useMyTenant } from '../tenant/index.js';
 import { useBill, useReservation, useTransitionReservation } from './queries.js';
 import type { ReservationTransition } from './reservationsApi.js';
 import {
@@ -95,6 +96,11 @@ export function ReservationDetailPage() {
     });
   }
 
+  // Relógio do hotel para a janela do check-in (T-12.2): no dia da saída, a chegada vale até o
+  // horário de saída do hotel (12:00 sem cadastro, como no backend). Antes de qualquer return.
+  const { today, time } = useHotelClock();
+  const checkOutTime = useMyTenant().data?.check_out_time ?? DEFAULT_CHECK_OUT_TIME;
+
   // Antes de qualquer return: hook depois de return antecipado muda a ordem entre renders.
   useEffect(() => {
     if (confirming !== 'check-out') return;
@@ -118,7 +124,7 @@ export function ReservationDetailPage() {
   }
 
   const r = reservation.data;
-  const actions = reservationActions(r.status, r);
+  const actions = reservationActions(r.status, r, today, { time, checkOutTime });
   const nights = r.check_in_date && r.check_out_date ? safeNights(r.check_in_date, r.check_out_date) : null;
   const timeline = bill.data ? buildBillTimeline(bill.data) : null;
   const balance = bill.data ? officialBalanceCents(bill.data) : null;
