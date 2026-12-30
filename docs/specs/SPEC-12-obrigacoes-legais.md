@@ -245,9 +245,9 @@ questiona a legalidade da portaria; não foi achada decisão judicial. Reconferi
 Decisões do Gabriel de 21/12/2026, na T-12.2:
 - **1a:** cobrar leva o valor, que entra na conta da estadia;
 - **2a:** a política do hotel é um texto mostrado na página pública;
-- **3a:** sem horário de saída cadastrado, vale 12:00.
+- **3a:** sem horário de saída cadastrado, vale 12:00. Em 29/12/2026 o Sirlande estendeu: a regra das 3 horas também conta das 12:00.
 
-- **CA-12.s** O hotel define os horários de entrada e saída, e a página pública os mostra, com a política de entrada antecipada e saída tardia. A entrada não pode ficar mais de 3 horas depois da saída. O cálculo usa o horário de Brasília (§4). ✅ #261
+- **CA-12.s** O hotel define os horários de entrada e saída, e a página pública os mostra, com a política de entrada antecipada e saída tardia. A entrada não pode ficar mais de 3 horas depois da saída, ou das 12:00 sem saída cadastrada. O cálculo usa o horário de Brasília (§4). ✅ #261
 - **CA-12.t** A chegada de madrugada no dia da saída é aceita até o horário de saída do hotel, ou 12:00 sem horário cadastrado. ✅ #261
 - **CA-12.u** Entrada antecipada e saída atrasada avisam e não cobram sozinhas. O total das reservas existentes não muda, e fica registrado quem decidiu cobrar ou não. A decisão só é pedida quando o hotel cadastrou o horário **e** a política, porque a portaria só permite cobrar o que foi informado. ✅ #261 na API; as telas ficam com o Sirlande
 - **CA-12.av** Até o horário de saída, quem chega sem reserva pode entrar com a data do dia anterior, com confirmação da recepção. Depois dele, a entrada no passado continua recusada. ✅ #261 na API; a tela de confirmação fica com o Sirlande
