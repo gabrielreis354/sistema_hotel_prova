@@ -141,7 +141,7 @@ Corrigido no #270 e repetido no navegador, com e2e do roteiro 7/7.
 | 🟡-3 | Nome quebra na lista, no título, na exclusão e no aviso (`Notice` do `@hotel/ui`); limite de 200 caracteres |
 | 🟢-1 | Número e complemento limpos quando a cidade muda |
 | 🟢-2 | Ano com 5 dígitos recusado no campo (coberto por teste) |
-| 🟢-3 | A tela diz que, sem horário de saída, vale 12:00. **Falta decidir** se a regra das 3 horas usa esse 12:00 |
+| 🟢-3 | Decidido pelo Sirlande em 29/12: a regra das 3 horas conta das 12:00 quando a saída está vazia. Na tela, neste PR; na API, no PR de `fix/regra-3h-saida-vazia` |
 | 🟢-4 | `useKeepFocus`: o foco vai para o botão que mantém e volta ao de origem; Esc cancela |
 | 🟢-5 | Causa provável: resposta entre os dois cliques, com a tela ainda comparando com o valor antigo. Corrigido; um PUT só em 6 intervalos de clique |
 | Melhorias 1 e 3 | Aviso ao cadastrar, salvar e excluir; "falta o CPF" no celular |

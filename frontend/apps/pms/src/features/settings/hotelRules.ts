@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { formatCnpj, isValidCnpj } from '@hotel/domain';
+import { DEFAULT_CHECK_OUT_TIME, formatCnpj, isValidCnpj } from '@hotel/domain';
 import type { Tenant } from '../tenant/index.js';
 import type { Address, HotelUpdate } from './settingsApi.js';
 
@@ -16,10 +16,11 @@ const MAX_CLEANING_MINUTES = 180;
 const text = z.string().trim().max(MAX_TEXT, `Até ${MAX_TEXT} caracteres`);
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
-/** Mesma regra do backend (hotelSchedule.js): a entrada fica no máximo 3 horas depois da saída. */
+/** Mesma regra do backend (hotelSchedule.js): entrada no máximo 3 horas depois da saída, ou das 12:00 sem ela. */
 export function cleaningGapMessage(checkIn: string, checkOut: string): string | null {
-  if (!checkIn || !checkOut || minutes(checkIn) - minutes(checkOut) <= MAX_CLEANING_MINUTES) return null;
-  return 'A entrada pode ficar no máximo 3 horas depois da saída. A Portaria MTur 28/2025 limita a limpeza a 3 horas da diária.';
+  if (!checkIn || minutes(checkIn) - minutes(checkOut || DEFAULT_CHECK_OUT_TIME) <= MAX_CLEANING_MINUTES) return null;
+  const base = checkOut ? '' : `Sem horário de saída, vale ${DEFAULT_CHECK_OUT_TIME}. `;
+  return base + 'A entrada pode ficar no máximo 3 horas depois da saída. A Portaria MTur 28/2025 limita a limpeza a 3 horas da diária.';
 }
 
 const fields = z.object({

@@ -32,7 +32,10 @@ describe('formulário do hotel (T-05.8)', () => {
     expect(cleaningGapMessage('15:00', '12:00')).toBeNull();
     expect(cleaningGapMessage('15:01', '12:00')).toContain('3 horas');
     expect(cleaningGapMessage('11:00', '12:00')).toBeNull();
-    expect(cleaningGapMessage('23:00', '')).toBeNull();
+    // Sem saída cadastrada vale 12:00 (decisão de 29/12). Sem entrada não há o que conferir.
+    expect(cleaningGapMessage('15:00', '')).toBeNull();
+    expect(cleaningGapMessage('22:00', '')).toContain('vale 12:00');
+    expect(cleaningGapMessage('', '10:00')).toBeNull();
     expect(errorsOf({ check_in_time: '16:00', check_out_time: '12:00' })).toHaveProperty('check_in_time');
   });
 

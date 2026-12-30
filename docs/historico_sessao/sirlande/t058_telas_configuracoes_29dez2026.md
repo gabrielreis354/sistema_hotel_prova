@@ -12,6 +12,7 @@
 - O CNPJ e os horários só são conferidos quando mudam, para um valor antigo não travar o formulário.
 - Gravação sem rede falha na hora nas Configurações e em Quartos. "Liberar quarto" continua pausando, com aviso.
 - O e-mail do usuário é gravado em minúsculas.
+- Sem horário de saída, a regra das 3 horas conta das 12:00.
 
 ## Verificação
 - 798 testes do PMS, 57 do `domain`, `tsc`, build, `qa_checks` e e2e do roteiro 7/7.
@@ -21,7 +22,7 @@
 ## Pendências
 1. **Ordem de merge:** #252 (Gabriel) → #260 → #267 → #268, #269 e #270 juntos.
 2. **Gabriel:** `docs/qa/repasses/para_gabriel_29122026.md` (último administrador, sessão de quem foi excluído, tamanho da senha, maiúsculas no e-mail).
-3. **Decidir:** a regra das 3 horas vale contra 12:00 quando a saída está vazia?
+3. **Regra das 3 horas na API:** PR de `fix/regra-3h-saida-vazia`, para a `develop`.
 4. **Melhoria:** perguntar antes de descartar o formulário alterado.
 5. **T-12.2:** pergunta de cobrança fora do horário no check-in e no check-out.
 6. **T-12.4 B:** lista de estadias em curso para registrar no portal da FNRH.

@@ -206,7 +206,7 @@ export function HotelForm({ tenant }: { tenant: Tenant }) {
               <Input type="time" aria-invalid={!!errors.check_out_time} {...register('check_out_time')} />
             </Field>
           </div>
-          <p className="text-sm text-gray-600">Sem horário de saída, vale 12:00.</p>
+          <p className="text-sm text-gray-600">Sem horário de saída, vale 12:00. A entrada pode ficar até 3 horas depois.</p>
           <Field label="Entrada antecipada e saída tardia" error={errors.off_hours_policy?.message}>
             <TextArea
               aria-invalid={!!errors.off_hours_policy}
