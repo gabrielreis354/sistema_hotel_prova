@@ -1,6 +1,6 @@
 variable "region" {
   type    = string
-  default = "sa-east-1"
+  default = "us-east-1"
 }
 
 variable "name" {
@@ -45,7 +45,7 @@ variable "root_volume_gb" {
 }
 
 variable "key_name" {
-  description = "Par de chaves EC2 já criado em sa-east-1. Obrigatório: o kubeconfig sai do nó por SSH."
+  description = "Par de chaves EC2 já criado em us-east-1. Obrigatório: o kubeconfig sai do nó por SSH."
   type        = string
 
   validation {
