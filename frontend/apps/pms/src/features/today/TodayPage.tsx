@@ -59,8 +59,8 @@ export function TodayPage() {
   // A fita só se monta com as três fontes: sem as chegadas, o quarto reservado aparecia "Livre, pronto
   // para vender" sem aviso nenhum (🟡1 do qa-redteam da F3).
   const strip = useMemo(
-    () => (rooms.data && arrivals.data && inHouse.data ? hotelStrip(rooms.data, arrivalList, inHouse.data.data, today) : null),
-    [rooms.data, arrivals.data, inHouse.data, arrivalList, today],
+    () => (rooms.data && arrivals.data && inHouse.data ? hotelStrip(rooms.data, arrivalList, inHouse.data.data, today, clock) : null),
+    [rooms.data, arrivals.data, inHouse.data, arrivalList, today, clock],
   );
 
   // Sem rede (CA-11.h): bloco sem dado diz "sem conexão" em vez de "Carregando…" sem fim. O erro
