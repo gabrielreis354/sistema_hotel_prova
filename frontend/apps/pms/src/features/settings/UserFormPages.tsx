@@ -4,6 +4,8 @@ import { Card, Spinner } from '@hotel/ui';
 import { DeleteControl } from '../../components/DeleteControl.js';
 import { FormShell } from '../../components/FormShell.js';
 import { LoadError } from '../../components/LoadError.js';
+import { messageOf } from '../../lib/http.js';
+import { useOnline } from '../../lib/online.js';
 import { mutateOnce } from '../../lib/submitLock.js';
 import { useAuthStore } from '../../stores/auth.js';
 import { UserForm } from './UserForm.js';
@@ -38,6 +40,7 @@ export function UserEditPage() {
   const navigate = useNavigate();
   const self = useAuthStore((s) => s.user?.id === id);
   const user = useUser(id);
+  const online = useOnline();
   const update = useUpdateUser(id);
   const del = useDeleteUser();
   const lock = useRef(false);
@@ -60,7 +63,7 @@ export function UserEditPage() {
           onRetry={() => user.refetch()}
         />
       )}
-      {!opened && !user.isError && <Spinner label="Carregando usuário…" />}
+      {!opened && !user.isError && (online ? <Spinner label="Carregando usuário…" /> : <p className="text-sm text-gray-700">Sem conexão. O usuário aparece quando a rede voltar.</p>)}
       {opened && (
         <Card className="space-y-4 p-4 sm:p-6">
           <UserForm
@@ -82,7 +85,7 @@ export function UserEditPage() {
             error={deleteError}
             onConfirm={() => {
               setDeleteError(null);
-              mutateOnce(lock, del.mutate, id, { onSuccess: () => navigate(LIST), onError: (e) => setDeleteError(e.message) });
+              mutateOnce(lock, del.mutate, id, { onSuccess: () => navigate(LIST), onError: (e) => setDeleteError(messageOf(e)) });
             }}
           />
         </Card>

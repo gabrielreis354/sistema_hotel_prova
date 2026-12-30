@@ -14,17 +14,26 @@ export function useHotelToEdit() {
   return useQuery({ ...myTenantOptions(), staleTime: 0 });
 }
 
+/**
+ * Gravação das Configurações. 'always': sem rede o React Query pausaria o envio, e ele sairia sozinho
+ * depois, em outra tela (o mesmo defeito do pagamento, 09/11). Assim falha na hora, com a mensagem certa.
+ */
+const WRITE = { networkMode: 'always' } as const;
+
 /** Salvar atualiza o cache na hora: menu, comprovante e janela do check-in leem o mesmo hotel. */
 export function useUpdateHotel() {
   const qc = useQueryClient();
   return useMutation({
+    ...WRITE,
     mutationFn: updateHotel,
+    // Uma busca em andamento chegaria depois e devolveria o hotel antigo ao cache.
+    onMutate: () => qc.cancelQueries({ queryKey: tenantKeys.me }),
     onSuccess: (tenant) => qc.setQueryData(tenantKeys.me, tenant),
   });
 }
 
 export function useFindAddress() {
-  return useMutation({ mutationFn: findAddress });
+  return useMutation({ ...WRITE, mutationFn: findAddress });
 }
 
 export const userKeys = {
@@ -43,12 +52,13 @@ export function useUser(id: string) {
 /** `gcTime: 0`: a mutação guarda o que foi enviado, e a senha não pode ficar na memória depois da tela. */
 export function useCreateUser() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: createUser, gcTime: 0, onSuccess: () => qc.invalidateQueries({ queryKey: userKeys.all }) });
+  return useMutation({ ...WRITE, mutationFn: createUser, gcTime: 0, onSuccess: () => qc.invalidateQueries({ queryKey: userKeys.all }) });
 }
 
 export function useUpdateUser(id: string) {
   const qc = useQueryClient();
   return useMutation({
+    ...WRITE,
     mutationFn: (changes: Partial<UserInput>) => updateUser(id, changes),
     gcTime: 0,
     onSuccess: (user) => {
@@ -63,6 +73,7 @@ export function useUpdateUser(id: string) {
 export function useDeleteUser() {
   const qc = useQueryClient();
   return useMutation({
+    ...WRITE,
     mutationFn: deleteUser,
     // Só a lista: a ficha excluída ainda está na tela e buscá-la de novo daria 404.
     onSuccess: () => qc.invalidateQueries({ queryKey: userKeys.all, exact: true }),
@@ -75,8 +86,9 @@ export const fnrhKeys = {
   credentials: ['fnrh', 'credentials'] as const,
 };
 
-export function useFnrhStatus() {
-  return useQuery({ queryKey: fnrhKeys.status, queryFn: getFnrhStatus, staleTime: 0 });
+/** O painel Hoje também lê, para avisar o administrador (CA-12.ap). A API recusa os outros papéis. */
+export function useFnrhStatus({ enabled = true, refetchInterval }: { enabled?: boolean; refetchInterval?: number } = {}) {
+  return useQuery({ queryKey: fnrhKeys.status, queryFn: getFnrhStatus, staleTime: 0, enabled, refetchInterval });
 }
 
 export function useCredentials() {
@@ -87,6 +99,7 @@ export function useCredentials() {
 export function useSaveCredential(environment: FnrhEnvironment) {
   const qc = useQueryClient();
   return useMutation({
+    ...WRITE,
     mutationFn: (values: CredentialValues) => saveCredential(environment, values),
     gcTime: 0,
     onSuccess: () => qc.invalidateQueries({ queryKey: fnrhKeys.all }),
@@ -96,6 +109,7 @@ export function useSaveCredential(environment: FnrhEnvironment) {
 export function useRemoveCredential(environment: FnrhEnvironment) {
   const qc = useQueryClient();
   return useMutation({
+    ...WRITE,
     mutationFn: () => removeCredential(environment),
     onSuccess: () => qc.invalidateQueries({ queryKey: fnrhKeys.all }),
   });
@@ -103,5 +117,10 @@ export function useRemoveCredential(environment: FnrhEnvironment) {
 
 export function useFnrhActivation() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: setFnrhActivation, onSuccess: (status) => qc.setQueryData(fnrhKeys.status, status) });
+  return useMutation({
+    ...WRITE,
+    mutationFn: setFnrhActivation,
+    onMutate: () => qc.cancelQueries({ queryKey: fnrhKeys.status }),
+    onSuccess: (status) => qc.setQueryData(fnrhKeys.status, status),
+  });
 }

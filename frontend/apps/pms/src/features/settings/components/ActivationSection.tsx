@@ -2,15 +2,19 @@ import { useRef, useState } from 'react';
 import { formatDateTimeBR } from '@hotel/domain';
 import { Button, Field, Input, Notice, Section } from '@hotel/ui';
 import { InfoNotice } from '../../../components/InfoNotice.js';
+import { messageOf } from '../../../lib/http.js';
+import { incompleteInput } from '../../../lib/incompleteInput.js';
 import { mutateOnce } from '../../../lib/submitLock.js';
 import type { FnrhStatus } from '../fnrhApi.js';
-import { startsAtISO } from '../fnrhRules.js';
+import { startError, startsAtISO } from '../fnrhRules.js';
 import { useFnrhActivation } from '../queries.js';
 
 /** Liga e desliga o envio do hotel (SPEC-12 §5.3). Ligar não envia check-ins anteriores (CA-12.al). */
 export function ActivationSection({ status }: { status: FnrhStatus }) {
   const [startsAt, setStartsAt] = useState('');
   const [confirming, setConfirming] = useState(false);
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const activation = useFnrhActivation();
   const lock = useRef(false);
@@ -23,8 +27,16 @@ export function ActivationSection({ status }: { status: FnrhStatus }) {
         setConfirming(false);
         setStartsAt('');
       },
-      onError: (e) => setError(e.message),
+      onError: (e) => setError(messageOf(e)),
     });
+  }
+
+  function turnOn() {
+    const partial = incompleteInput(inputRef.current ? [inputRef.current] : []) !== null;
+    const problem = startError(startsAt, partial, new Date());
+    setFieldError(problem);
+    if (problem) return inputRef.current?.focus();
+    send({ enabled: true, starts_at: startsAtISO(startsAt) });
   }
 
   const future = status.starts_at !== null && new Date(status.starts_at).getTime() > Date.now();
@@ -65,11 +77,18 @@ export function ActivationSection({ status }: { status: FnrhStatus }) {
             <strong className="font-semibold text-gray-900">Desligado.</strong> Ao ligar, só os check-ins feitos a partir do início geram ficha. Quem já está hospedado precisa ser registrado no portal do Ministério do Turismo.
           </p>
           <div className="sm:max-w-64">
-            <Field label="Começar em (vazio começa agora)">
-              <Input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} disabled={!status.credential_configured} />
+            <Field label="Começar em (vazio começa agora)" error={fieldError ?? undefined}>
+              <Input
+                ref={inputRef}
+                type="datetime-local"
+                aria-invalid={!!fieldError}
+                value={startsAt}
+                onChange={(e) => { setStartsAt(e.target.value); setFieldError(null); }}
+                disabled={pending || !status.credential_configured}
+              />
             </Field>
           </div>
-          <Button disabled={pending || !status.credential_configured} onClick={() => send({ enabled: true, starts_at: startsAtISO(startsAt) })}>
+          <Button disabled={pending || !status.credential_configured} onClick={turnOn}>
             {pending ? 'Ligando…' : 'Ligar envio'}
           </Button>
           {!status.credential_configured && <p className="text-sm text-gray-600">Grave a credencial do hotel antes de ligar.</p>}

@@ -30,6 +30,12 @@ describe('Atenção por gravidade (SPEC-10 F3, protótipo de 22/11)', () => {
     expect(attentionItems({ noShow: 0, maintenance: 0, lateDepartures: 1, cleaning: 0, pendingTooLong: 0 }).map((a) => a.id)).toEqual(['late-departures']);
   });
 
+  it('fichas da FNRH sem envio levam à tela da FNRH (CA-12.ap)', () => {
+    const nada = { noShow: 0, maintenance: 0, lateDepartures: 0, cleaning: 0, pendingTooLong: 0 };
+    expect(attentionItems({ ...nada, fnrh: 2 })).toMatchObject([{ id: 'fnrh', count: 2, long: 'fichas da FNRH sem envio', to: '/config/fnrh' }]);
+    expect(attentionItems({ ...nada, fnrh: 0 })).toEqual([]);
+  });
+
   it('Cadastur (CA-12.r): vencido ou a vencer leva às Configurações; em dia, faltando ou sem papel não aparece', () => {
     const nada = { noShow: 0, maintenance: 0, lateDepartures: 0, cleaning: 0, pendingTooLong: 0 };
     expect(attentionItems({ ...nada, cadastur: 'EXPIRED' })).toMatchObject([{ id: 'cadastur', tone: 'maintenance', count: 1, to: '/config/hotel' }]);

@@ -5,11 +5,14 @@ import { Button, Card, Field, Input, Notice, Section } from '@hotel/ui';
 import { Select } from '../../components/Select.js';
 import { TextArea } from '../../components/TextArea.js';
 import { InfoNotice } from '../../components/InfoNotice.js';
+import { messageOf } from '../../lib/http.js';
+import { incompleteInput } from '../../lib/incompleteInput.js';
 import { mutateOnce } from '../../lib/submitLock.js';
 import type { Tenant } from '../tenant/index.js';
 import {
   STATES,
   addressValues,
+  cityCodeFor,
   cadasturNotice,
   changedHotelFields,
   hotelSchema,
@@ -32,22 +35,27 @@ export function HotelForm({ tenant }: { tenant: Tenant }) {
   const address = useFindAddress();
   const lock = useRef(false);
   const cepLock = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  // O endereço conferido por último (o gravado ou o da busca): é dele que o código do município vale.
+  const [known, setKnown] = useState(saved);
   const {
     register,
     handleSubmit,
     getValues,
     setValue,
     setError,
+    setFocus,
     trigger,
     reset,
     watch,
     formState: { errors },
-  } = useForm<HotelValues>({ resolver: zodResolver(hotelSchema(saved.legal_id)), defaultValues: saved });
+  } = useForm<HotelValues>({ resolver: zodResolver(hotelSchema(saved)), defaultValues: saved });
 
-  const [city, cityCode] = watch(['city', 'city_ibge_code']);
+  const [city, cityCode, zip] = watch(['city', 'city_ibge_code', 'zip_code']);
+  const digits = (cep: string) => cep.replace(/\D/g, '');
+  const zipNotSearched = digits(zip) !== '' && digits(zip) !== digits(known.zip_code);
   const warning = cadasturNotice(cadastur);
-  // Cidade ou estado digitados à mão: o código do município era do endereço anterior.
-  const clearCityCode = () => setValue('city_ibge_code', '');
+  const syncCityCode = () => setValue('city_ibge_code', cityCodeFor(known, getValues('city'), getValues('state')));
 
   async function searchCep() {
     setCepError(null);
@@ -55,36 +63,50 @@ export function HotelForm({ tenant }: { tenant: Tenant }) {
     if (!(await trigger('zip_code'))) return;
     mutateOnce(cepLock, address.mutate, getValues('zip_code'), {
       onSuccess: (found) => {
-        for (const [key, value] of Object.entries(addressValues(found))) {
+        for (const [key, value] of Object.entries(addressValues(found, getValues('city')))) {
           setValue(key as keyof HotelValues, value, { shouldValidate: true });
         }
+        setKnown(getValues());
       },
-      onError: (e) => setCepError(e.message),
+      onError: (e) => setCepError(messageOf(e)),
     });
   }
 
   function save(values: HotelValues) {
     setResult(null);
+    const partial = incompleteInput(formRef.current?.querySelectorAll('input') ?? []);
+    if (partial) {
+      const what = partial.type === 'date' ? 'a data' : 'o horário';
+      return setError(partial.name as keyof HotelValues, { message: `Complete ${what} ou apague o campo inteiro` }, { shouldFocus: true });
+    }
     const changes = changedHotelFields(saved, values);
     if (Object.keys(changes).length === 0) return setResult({ tone: 'success', text: 'Nada mudou: os dados já estavam salvos.' });
     mutateOnce(lock, update.mutate, changes, {
       onSuccess: (updated) => {
         const next = toHotelValues(updated);
         setSaved(next);
+        setKnown(next);
         setCadastur(updated.cadastur_status);
         reset(next);
         setResult({ tone: 'success', text: 'Dados do hotel salvos.' });
       },
       onError: (e) => {
-        if (e instanceof HotelFieldError) return setError(e.field, { message: e.message }, { shouldFocus: true });
-        setResult({ tone: 'error', text: e.message });
+        if (e instanceof HotelFieldError) {
+          setError(e.field, { message: e.message });
+          // Depois do quadro em que os campos voltam a aceitar foco (o fieldset sai do disabled).
+          window.setTimeout(() => setFocus(e.field));
+          return;
+        }
+        setResult({ tone: 'error', text: messageOf(e) });
       },
     });
   }
 
   return (
     <Card className="p-4 sm:p-6">
-      <form onSubmit={handleSubmit(save, () => setResult(null))} className="space-y-6" noValidate>
+      <form ref={formRef} onSubmit={handleSubmit(save, () => setResult(null))} noValidate>
+        {/* Travado enquanto grava: o que fosse digitado agora se perderia quando a resposta chegasse. */}
+        <fieldset disabled={update.isPending} className="min-w-0 space-y-6">
         <section className="space-y-3">
           <h2 className="text-section text-gray-800">Identificação</h2>
           <Field label="Nome do hotel" error={errors.name?.message}>
@@ -120,6 +142,7 @@ export function HotelForm({ tenant }: { tenant: Tenant }) {
               {address.isPending ? 'Buscando…' : 'Buscar CEP'}
             </Button>
           </div>
+          {zipNotSearched && <p className="text-sm text-gray-600">O CEP mudou. Busque para conferir o endereço.</p>}
           <Field label="Rua" error={errors.street?.message}>
             <Input aria-invalid={!!errors.street} {...register('street')} />
           </Field>
@@ -136,10 +159,10 @@ export function HotelForm({ tenant }: { tenant: Tenant }) {
           </Field>
           <div className="grid grid-cols-[1fr_6rem] gap-3">
             <Field label="Cidade" error={errors.city?.message}>
-              <Input aria-invalid={!!errors.city} {...register('city', { onChange: clearCityCode })} />
+              <Input aria-invalid={!!errors.city} {...register('city', { onChange: syncCityCode })} />
             </Field>
             <Field label="Estado" error={errors.state?.message}>
-              <Select aria-invalid={!!errors.state} {...register('state', { onChange: clearCityCode })}>
+              <Select aria-invalid={!!errors.state} {...register('state', { onChange: syncCityCode })}>
                 <option value="">—</option>
                 {STATES.map((uf) => (
                   <option key={uf} value={uf}>
@@ -206,10 +229,11 @@ export function HotelForm({ tenant }: { tenant: Tenant }) {
 
         <div className="space-y-3">
           {result && <Notice tone={result.tone}>{result.text}</Notice>}
-          <Button type="submit" className="w-full sm:w-auto" disabled={update.isPending}>
+          <Button type="submit" className="w-full sm:w-auto" disabled={update.isPending || address.isPending}>
             {update.isPending ? 'Salvando…' : 'Salvar dados do hotel'}
           </Button>
         </div>
+        </fieldset>
       </form>
     </Card>
   );

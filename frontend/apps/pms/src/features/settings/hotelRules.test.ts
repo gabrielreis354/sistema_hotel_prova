@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Tenant } from '../tenant/index.js';
-import { addressValues, cadasturNotice, changedHotelFields, cleaningGapMessage, hotelSchema, toHotelValues } from './hotelRules.js';
+import { addressValues, cadasturNotice, changedHotelFields, cityCodeFor, cleaningGapMessage, hotelSchema, toHotelValues } from './hotelRules.js';
 
 const TENANT: Tenant = {
   id: 't1', name: 'Hotel Aurora', legal_id: '00.000.000/0001-01', booking_enabled: true, deposit_percent: 30,
   zip_code: '12940000', city: 'Atibaia', state: 'SP', city_ibge_code: '3504107', check_in_time: null, check_out_time: null,
 };
 const base = toHotelValues(TENANT);
-const errorsOf = (over: object, saved = TENANT.legal_id!) => {
+const errorsOf = (over: object, saved = base) => {
   const r = hotelSchema(saved).safeParse({ ...base, ...over });
   return r.success ? {} : r.error.flatten().fieldErrors as Record<string, string[]>;
 };
@@ -36,6 +36,19 @@ describe('formulário do hotel (T-05.8)', () => {
     expect(errorsOf({ check_in_time: '16:00', check_out_time: '12:00' })).toHaveProperty('check_in_time');
   });
 
+  it('par antigo fora da regra não trava o resto do formulário, mas mexer nele confere', () => {
+    const antigo = { ...base, check_in_time: '16:00', check_out_time: '11:00' };
+    expect(errorsOf({ ...antigo, street: 'Rua Nova' }, antigo)).toEqual({});
+    expect(errorsOf({ ...antigo, check_in_time: '15:00' }, antigo)).toHaveProperty('check_in_time');
+  });
+
+  it('o código do município acompanha a cidade: digitou outra, some; voltou, volta', () => {
+    const known = { city: 'Atibaia', state: 'SP', city_ibge_code: '3504107' };
+    expect(cityCodeFor(known, 'Atibai', 'SP')).toBe('');
+    expect(cityCodeFor(known, 'Atibaia', 'MG')).toBe('');
+    expect(cityCodeFor(known, 'Atibaia ', 'SP')).toBe('3504107');
+  });
+
   it('envia só o que mudou, com os tipos que a API espera', () => {
     expect(changedHotelFields(base, base)).toEqual({});
     expect(changedHotelFields(base, { ...base, deposit_percent: '0', booking_enabled: 'false', legal_id: '11222333000181' })).toEqual({
@@ -48,11 +61,13 @@ describe('formulário do hotel (T-05.8)', () => {
     expect(changedHotelFields(base, { ...base, city: 'Jarinu', city_ibge_code: '' })).toEqual({ city: 'Jarinu', city_ibge_code: '' });
   });
 
-  it('o CEP não apaga a rua quando a cidade tem CEP único', () => {
-    expect(addressValues({ street: '', neighborhood: '', city: 'Jarinu', state: 'SP', city_ibge_code: '3525201' })).toEqual({
+  it('cidade de CEP único: mantém a rua na mesma cidade e apaga a antiga quando a cidade muda', () => {
+    expect(addressValues({ street: '', neighborhood: '', city: 'Jarinu', state: 'SP', city_ibge_code: '3525201' }, 'Jarinu')).toEqual({
       city: 'Jarinu', state: 'SP', city_ibge_code: '3525201',
     });
-    expect(addressValues({ city: 'Jarinu', state: 'SP', city_ibge_code: null }).city_ibge_code).toBe('');
+    expect(addressValues({ city: 'Jarinu', state: 'SP', city_ibge_code: null }, 'Atibaia')).toEqual({
+      street: '', neighborhood: '', city: 'Jarinu', state: 'SP', city_ibge_code: '',
+    });
   });
 
   it('Cadastur: avisa quando falta, vai vencer ou venceu; em dia não diz nada', () => {

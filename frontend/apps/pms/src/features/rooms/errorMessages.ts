@@ -10,7 +10,6 @@
  * Lógica pura — testada em errorMessages.test.ts.
  */
 import type { components } from '@hotel/api-client';
-import { ApiError } from '../../lib/http.js';
 
 /** Os codes do contrato, como o api-client gera de `RoomError` (swagger.js). */
 export type RoomErrorCode = components['schemas']['RoomError']['code'];
@@ -39,10 +38,7 @@ function isRoomErrorCode(v: string | undefined): v is RoomErrorCode {
   return ROOM_ERROR_CODES.some((c) => c === v);
 }
 
-/** Texto para qualquer erro de mutação: o da API, ou o de rede (fetch rejeitado). */
-export function messageOf(err: unknown): string {
-  return err instanceof ApiError ? err.message : 'Sem resposta do servidor. Verifique a conexão e tente de novo.';
-}
+export { messageOf } from '../../lib/http.js';
 
 export interface WriteContext {
   entity: 'room' | 'category';

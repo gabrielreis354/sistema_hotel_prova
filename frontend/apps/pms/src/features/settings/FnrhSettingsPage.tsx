@@ -55,6 +55,7 @@ export function FnrhPanel({ status, credentials }: { status: FnrhStatus; credent
         <>
           <CredentialSection
             environment={environment}
+            blocked={status.submissions.BLOCKED ?? 0}
             credential={credentials.find((c) => c.provider === 'fnrh' && c.environment === environment)}
           />
           <ActivationSection status={status} />

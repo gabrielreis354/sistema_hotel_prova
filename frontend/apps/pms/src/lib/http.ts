@@ -13,3 +13,8 @@ export class ApiError extends Error {
 export function isNotFound(err: unknown): boolean {
   return err instanceof ApiError && err.status === 404;
 }
+
+/** Texto para qualquer erro de mutação: o da API, ou o de rede (fetch rejeitado). */
+export function messageOf(err: unknown): string {
+  return err instanceof ApiError ? err.message : 'Sem resposta do servidor. Verifique a conexão e tente de novo.';
+}

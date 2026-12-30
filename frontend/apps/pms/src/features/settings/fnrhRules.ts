@@ -52,3 +52,21 @@ export type CredentialValues = z.infer<typeof credentialSchema>;
 export function startsAtISO(local: string): string | undefined {
   return local ? `${local.slice(0, 16)}:00-03:00` : undefined;
 }
+
+/** Erro do início antes de ligar. O campo pela metade chega vazio, e vazio quer dizer "agora". */
+export function startError(local: string, incomplete: boolean, now: Date): string | null {
+  if (incomplete) return 'Complete o dia e a hora, ou apague o campo para começar agora';
+  const iso = startsAtISO(local);
+  // Um minuto de folga: escolher o minuto atual ainda vale.
+  if (iso && Date.parse(iso) < now.getTime() - 60_000) return 'O início já passou. Escolha outro horário, ou apague o campo para começar agora';
+  return null;
+}
+
+/**
+ * Fichas que pedem ação do administrador (CA-12.ap): as suspensas, na hora, e as paradas há mais de 24
+ * horas. As suspensas que também estão paradas contam uma vez.
+ */
+export function fnrhAttention(status: FnrhStatus | undefined): number {
+  if (!status?.environment) return 0;
+  return (status.submissions.BLOCKED ?? 0) + staleTotal({ ...status.stale, BLOCKED: 0 });
+}

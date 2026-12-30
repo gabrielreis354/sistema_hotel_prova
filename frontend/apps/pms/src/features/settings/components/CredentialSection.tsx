@@ -3,6 +3,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { formatDateTimeBR } from '@hotel/domain';
 import { Button, Field, Input, Notice, Section } from '@hotel/ui';
+import { InfoNotice } from '../../../components/InfoNotice.js';
+import { messageOf } from '../../../lib/http.js';
 import { mutateOnce } from '../../../lib/submitLock.js';
 import type { Credential, FnrhEnvironment } from '../fnrhApi.js';
 import { credentialSchema, type CredentialValues } from '../fnrhRules.js';
@@ -11,7 +13,16 @@ import { useRemoveCredential, useSaveCredential } from '../queries.js';
 type Result = { tone: 'success' | 'error'; text: string };
 
 /** Credencial da FNRH (CA-12.a). A chave só entra: a API nunca a devolve, e a tela a esquece ao gravar. */
-export function CredentialSection({ environment, credential }: { environment: FnrhEnvironment; credential: Credential | undefined }) {
+export function CredentialSection({
+  environment,
+  credential,
+  blocked,
+}: {
+  environment: FnrhEnvironment;
+  credential: Credential | undefined;
+  /** Fichas suspensas: com credencial gravada, é sinal de que ela foi recusada. */
+  blocked: number;
+}) {
   const [mode, setMode] = useState<'view' | 'replace' | 'remove'>('view');
   const [result, setResult] = useState<Result | null>(null);
   const save = useSaveCredential(environment);
@@ -43,6 +54,10 @@ export function CredentialSection({ environment, credential }: { environment: Fn
           : 'Não configurada. O usuário e a chave são gerados no portal da FNRH Digital.'}
       </p>
 
+      {configured && blocked > 0 && (
+        <InfoNotice>Há fichas suspensas: a credencial pode ter sido recusada. Confira no portal da FNRH Digital e grave uma nova.</InfoNotice>
+      )}
+
       {editing && (
         <form
           className="space-y-4"
@@ -51,7 +66,7 @@ export function CredentialSection({ environment, credential }: { environment: Fn
             setResult(null);
             mutateOnce(lock, save.mutate, values, {
               onSuccess: () => close({ tone: 'success', text: 'Credencial gravada. As fichas suspensas voltaram para a fila.' }),
-              onError: (e) => setResult({ tone: 'error', text: e.message }),
+              onError: (e) => setResult({ tone: 'error', text: messageOf(e) }),
             });
           })}
         >
@@ -95,7 +110,7 @@ export function CredentialSection({ environment, credential }: { environment: Fn
               onClick={() =>
                 mutateOnce(lock, remove.mutate, undefined, {
                   onSuccess: () => close({ tone: 'success', text: 'Credencial removida.' }),
-                  onError: (e) => setResult({ tone: 'error', text: e.message }),
+                  onError: (e) => setResult({ tone: 'error', text: messageOf(e) }),
                 })
               }
             >
