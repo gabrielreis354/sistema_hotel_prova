@@ -1,5 +1,5 @@
 // Lista de reservas na identidade da SPEC-10 (F5, 25/11), renderizada no servidor com o cache preenchido.
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -33,6 +33,14 @@ function render() {
     </QueryClientProvider>,
   );
 }
+
+// Relógio fixo: a lista mostra o ano quando o período cruza a virada, e as reservas do teste são de
+// novembro de 2026. Com o relógio real, o teste quebrava a partir de 25/12.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-24T12:00:00-03:00'));
+});
+afterEach(() => vi.useRealTimers());
 
 describe('lista de reservas (SPEC-10, F5)', () => {
   it('atalhos de período num grupo segmentado: o ativo tingido, não o primário sólido', () => {
