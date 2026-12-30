@@ -7,7 +7,7 @@ import { useQueueEntries, useQueueRunner } from './queueStore.js';
 import { pendingFor } from './queueCore.js';
 import { filterAccounts, openedAtLabel, sortAccounts } from './accountFilter.js';
 import { receiveLabel } from './accountTotals.js';
-import { InfoNotice } from './components/InfoNotice.js';
+import { InfoNotice } from '../../components/InfoNotice.js';
 import { OpenAccountForm } from './components/OpenAccountForm.js';
 import { StickyFooter } from './components/StickyFooter.js';
 

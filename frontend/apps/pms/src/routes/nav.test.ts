@@ -5,13 +5,13 @@ import type { Role } from '../types.js';
 const labels = (items: { label: string }[]) => items.map((i) => i.label);
 
 describe('mobileNavForRole (D-3)', () => {
-  it('ADMIN: Hoje, Reservas, Hóspedes, Comanda + Mais com Quartos e Indicadores (sem Usuários, CA-09.e)', () => {
+  it('ADMIN: Hoje, Reservas, Hóspedes, Comanda + Mais com Quartos, Indicadores e Configurações', () => {
     const { primary, more } = mobileNavForRole('ADMIN');
     expect(labels(primary)).toEqual(['Hoje', 'Reservas', 'Hóspedes', 'Comanda']);
-    expect(labels(more)).toEqual(['Quartos', 'Indicadores']);
+    expect(labels(more)).toEqual(['Quartos', 'Indicadores', 'Configurações']);
   });
 
-  it('ADMIN: "Usuários" fora do menu do computador e do celular (CA-09.e)', () => {
+  it('ADMIN: "Usuários" não é item do menu: fica dentro de Configurações (T-05.8)', () => {
     expect(labels(navItemsForRole('ADMIN'))).not.toContain('Usuários');
     const { primary, more } = mobileNavForRole('ADMIN');
     expect(labels([...primary, ...more])).not.toContain('Usuários');
@@ -49,11 +49,11 @@ describe('ícones do menu (SPEC-08, T-08.2)', () => {
 });
 
 describe('navGroupsForRole — grupos da barra lateral (SPEC-10, T-10.4)', () => {
-  it('ADMIN: Operação (Hoje, Reservas, Hóspedes, Quartos, Comanda) e Gestão (Indicadores)', () => {
+  it('ADMIN: Operação (Hoje, Reservas, Hóspedes, Quartos, Comanda) e Gestão (Indicadores, Configurações)', () => {
     const grupos = navGroupsForRole('ADMIN');
     expect(grupos.map((g) => g.title)).toEqual(['Operação', 'Gestão']);
     expect(labels(grupos[0]!.items)).toEqual(['Hoje', 'Reservas', 'Hóspedes', 'Quartos', 'Comanda']);
-    expect(labels(grupos[1]!.items)).toEqual(['Indicadores']);
+    expect(labels(grupos[1]!.items)).toEqual(['Indicadores', 'Configurações']);
   });
 
   it('grupo sem item do papel não aparece: o garçom vê só Operação, com Comanda', () => {

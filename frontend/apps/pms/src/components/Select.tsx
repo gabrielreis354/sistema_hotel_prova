@@ -2,7 +2,7 @@ import { forwardRef, type SelectHTMLAttributes } from 'react';
 import { cn } from '@hotel/ui';
 
 /**
- * Lista de escolha. O @hotel/ui não tem `Select`, então ele nasce local (regra de promoção do
+ * Lista de escolha. Nasceu em rooms e subiu na T-05.8, com o segundo módulo (regra de promoção do
  * CATALOGO.md) com o mesmo visual do `Input`: alvo de 48px no celular, foco visível e erro
  * por aria-invalid. O elemento nativo cru fica só aqui dentro — as telas usam este componente.
  */

@@ -29,4 +29,11 @@ describe('Atenção por gravidade (SPEC-10 F3, protótipo de 22/11)', () => {
   it('tipo sem ocorrência não aparece', () => {
     expect(attentionItems({ noShow: 0, maintenance: 0, lateDepartures: 1, cleaning: 0, pendingTooLong: 0 }).map((a) => a.id)).toEqual(['late-departures']);
   });
+
+  it('Cadastur (CA-12.r): vencido ou a vencer leva às Configurações; em dia, faltando ou sem papel não aparece', () => {
+    const nada = { noShow: 0, maintenance: 0, lateDepartures: 0, cleaning: 0, pendingTooLong: 0 };
+    expect(attentionItems({ ...nada, cadastur: 'EXPIRED' })).toMatchObject([{ id: 'cadastur', tone: 'maintenance', count: 1, to: '/config/hotel' }]);
+    expect(attentionItems({ ...nada, cadastur: 'EXPIRING' })).toMatchObject([{ id: 'cadastur', tone: 'cleaning', long: 'Cadastur vence em até 30 dias' }]);
+    for (const cadastur of ['VALID', 'MISSING', undefined] as const) expect(attentionItems({ ...nada, cadastur })).toEqual([]);
+  });
 });

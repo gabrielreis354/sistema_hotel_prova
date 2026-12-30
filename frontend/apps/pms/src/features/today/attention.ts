@@ -1,8 +1,9 @@
 import type { StatusTone } from '@hotel/domain';
+import type { Tenant } from '../tenant/index.js';
 
 /** Um item do bloco Atenção: o que pede ação agora, com cor + texto e o caminho para resolver. */
 export interface AttentionItem {
-  id: 'no-show' | 'maintenance' | 'late-departures' | 'cleaning' | 'pending';
+  id: 'no-show' | 'maintenance' | 'late-departures' | 'cleaning' | 'pending' | 'cadastur';
   tone: Extract<StatusTone, 'maintenance' | 'cleaning' | 'booked'>;
   count: number;
   /** Texto inteiro (desktop e leitor de tela). */
@@ -18,9 +19,10 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 /**
  * Itens do Atenção por gravidade (protótipo de 22/11): dinheiro e quarto bloqueado primeiro, depois
  * atraso e limpeza, depois as pendentes. Tipo sem ocorrência não aparece; com mais casos cresce a
- * contagem, não o número de itens. A manutenção vem da fita (core), o resto como antes.
+ * contagem, não o número de itens. O Cadastur só entra vencido ou a 30 dias de vencer (CA-12.r): o que falta
+ * preencher é aviso da tela de Configurações, não do dia. A manutenção vem da fita (core), o resto como antes.
  */
-export function attentionItems(n: { noShow: number; maintenance: number; lateDepartures: number; cleaning: number; pendingTooLong: number }): AttentionItem[] {
+export function attentionItems(n: { noShow: number; maintenance: number; lateDepartures: number; cleaning: number; pendingTooLong: number; cadastur?: Tenant['cadastur_status'] }): AttentionItem[] {
   const items: AttentionItem[] = [
     {
       id: 'no-show',
@@ -61,6 +63,14 @@ export function attentionItems(n: { noShow: number; maintenance: number; lateDep
       long: plural(n.pendingTooLong, 'reserva pendente há mais de 48 h', 'reservas pendentes há mais de 48 h'),
       short: 'pendentes +48 h',
       to: '/reservas',
+    },
+    {
+      id: 'cadastur',
+      tone: n.cadastur === 'EXPIRED' ? 'maintenance' : 'cleaning',
+      count: n.cadastur === 'EXPIRED' || n.cadastur === 'EXPIRING' ? 1 : 0,
+      long: n.cadastur === 'EXPIRED' ? 'Cadastur vencido' : 'Cadastur vence em até 30 dias',
+      short: n.cadastur === 'EXPIRED' ? 'Cadastur vencido' : 'Cadastur a vencer',
+      to: '/config/hotel',
     },
   ];
   return items.filter((i) => i.count > 0);

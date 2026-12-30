@@ -18,6 +18,7 @@ import { AccountsListPage } from './features/accounts/AccountsListPage.js';
 import { AccountPage } from './features/accounts/AccountPage.js';
 import { IndicatorsPage } from './features/analytics/IndicatorsPage.js';
 import { TodayPage } from './features/today/index.js';
+import { HotelSettingsPage } from './features/settings/index.js';
 
 /**
  * Árvore de rotas. Duas camadas de proteção: ProtectedRoute exige sessão; RequireRole exige
@@ -55,6 +56,8 @@ export function App() {
             {/* Configurações: só admin */}
             <Route element={<RequireRole allow={['ADMIN']} />}>
               <Route path="indicadores" element={<IndicatorsPage />} />
+              <Route path="config" element={<Navigate to="/config/hotel" replace />} />
+              <Route path="config/hotel" element={<HotelSettingsPage />} />
               <Route
                 path="config/usuarios"
                 element={<Placeholder title="Usuários" phase="Fase 1 — Configurações" />}

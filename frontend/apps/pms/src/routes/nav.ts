@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
-// Um import por ícone (SPEC-08 §8): o bundle leva só os seis usados, não a biblioteca.
-import { BedDouble, CalendarDays, ChartColumn, ClipboardList, Receipt, Users } from 'lucide-react';
+// Um import por ícone (SPEC-08 §8): o bundle leva só os usados, não a biblioteca.
+import { BedDouble, CalendarDays, ChartColumn, ClipboardList, Receipt, Settings, Users } from 'lucide-react';
 import type { Role } from '../types.js';
 
 export type NavGroupId = 'operacao' | 'gestao';
@@ -33,7 +33,8 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/quartos', label: 'Quartos', icon: BedDouble, group: 'operacao', roles: ['ADMIN', 'RECEPTIONIST'] },
   { to: '/comanda', label: 'Comanda', icon: Receipt, group: 'operacao', roles: ['ADMIN', 'RECEPTIONIST', 'WAITER'], mobilePrimary: true },
   { to: '/indicadores', label: 'Indicadores', icon: ChartColumn, group: 'gestao', roles: ['ADMIN'] },
-  // "Usuários" (/config/usuarios) volta no 5º semestre, quando a tela existir; a rota segue no App.tsx.
+  // Um item só para hotel, usuários e FNRH (T-05.8): as telas trocam por abas, como Quartos e Categorias.
+  { to: '/config', label: 'Configurações', icon: Settings, group: 'gestao', roles: ['ADMIN'] },
 ];
 
 /** Títulos dos grupos, na ordem em que aparecem na barra lateral (proposta de 22/11). */
@@ -52,7 +53,7 @@ export const MOBILE_TABS_MAX = 5;
 /**
  * Barra inferior do celular (D-3). Se os itens do papel cabem em 5, vão todos direto (a
  * recepção tem 5, o garçom 1) — um "Mais" com um item só seria um toque a mais à toa. Se não
- * cabem (ADMIN, 6), ficam os `mobilePrimary` e o resto entra em "Mais", sempre filtrado pelo
+ * cabem (ADMIN, 7), ficam os `mobilePrimary` e o resto entra em "Mais", sempre filtrado pelo
  * papel: nada aparece no "Mais" que o RequireRole não deixaria abrir.
  */
 export function mobileNavForRole(role: Role): { primary: NavItem[]; more: NavItem[] } {
