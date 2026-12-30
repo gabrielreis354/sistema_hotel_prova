@@ -6,7 +6,7 @@ import { ActionLink } from './components/Actions.js';
 import { decimalToCents, formatBRL, ROOM_STATUSES, type RoomStatus } from '@hotel/domain';
 import { roomStatusOptions } from './roomRules.js';
 import { StatusPicker } from './components/StatusPicker.js';
-import { Select } from './components/Select.js';
+import { Select } from '../../components/Select.js';
 import type { RoomCategory, RoomInput } from './roomsApi.js';
 
 const schema = z.object({

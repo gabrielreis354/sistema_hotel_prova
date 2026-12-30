@@ -11,7 +11,7 @@ import { OfflineBanner } from './components/OfflineBanner.js';
 import { footerTotals } from './accountTotals.js';
 import { accountContext, accountStatusBadge } from './accountFilter.js';
 import { BackLink } from '../../components/links.js';
-import { InfoNotice } from './components/InfoNotice.js';
+import { InfoNotice } from '../../components/InfoNotice.js';
 import { StickyFooter } from './components/StickyFooter.js';
 import { ItemList } from './components/ItemList.js';
 import { MenuGrid } from './components/MenuGrid.js';
