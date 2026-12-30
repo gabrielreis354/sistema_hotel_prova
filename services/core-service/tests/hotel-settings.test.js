@@ -118,7 +118,9 @@ describe('dados do hotel em /tenants/me', () => {
     it('a página pública não expõe os dados fiscais', async () => {
         const res = await request(app).get(`/public/${hotelA.subdomain}/hotel`);
         expect(res.status).toBe(200);
-        expect(Object.keys(res.body).sort()).toEqual(['deposit_percent', 'name', 'subdomain']);
+        // Horários e política entram por lei (Portaria MTur 28/2025, CA-12.s); o resto continua fora.
+        expect(Object.keys(res.body).sort()).toEqual(
+            ['check_in_time', 'check_out_time', 'deposit_percent', 'name', 'off_hours_policy', 'subdomain']);
     });
 });
 

@@ -47,13 +47,26 @@ export function canCheckOut(status: ReservationStatus): boolean {
  * Janela do check-in pelas datas (regra de 15/11/2026, igual ao backend em
  * app/utils/checkInWindow.js): só quando a entrada já chegou e a saída ainda não. Chegada
  * atrasada dentro do período vale. Datas 'yyyy-MM-dd'; `today` no fuso do hotel (todayISO).
+ *
+ * No dia da saída, a chegada vale até o horário de saída do hotel (SPEC-12, CA-12.t): passe
+ * `time` (agora, 'HH:MM' no fuso do hotel) e `checkOutTime` (o do hotel, ou DEFAULT_CHECK_OUT_TIME).
+ * Sem `time`, vale a regra só por data.
  */
 export type CheckInWindow = 'OPEN' | 'TOO_EARLY' | 'EXPIRED';
 
-export function checkInWindow(checkIn: string, checkOut: string, today: string): CheckInWindow {
+/** Sem horário de saída cadastrado, a chegada de madrugada conta até 12:00 (igual ao backend). */
+export const DEFAULT_CHECK_OUT_TIME = '12:00';
+
+export function checkInWindow(
+  checkIn: string,
+  checkOut: string,
+  today: string,
+  { time, checkOutTime }: { time?: string; checkOutTime?: string } = {},
+): CheckInWindow {
   if (today < checkIn) return 'TOO_EARLY';
-  if (today >= checkOut) return 'EXPIRED';
-  return 'OPEN';
+  if (today < checkOut) return 'OPEN';
+  if (today === checkOut && time && checkOutTime && time < checkOutTime) return 'OPEN';
+  return 'EXPIRED';
 }
 
 export const ROOM_STATUSES = ['AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE'] as const;

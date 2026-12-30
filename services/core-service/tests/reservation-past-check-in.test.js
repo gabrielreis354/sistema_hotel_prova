@@ -60,6 +60,10 @@ async function reservaDesdeOntem({ checkIn = false } = {}) {
 beforeAll(async () => {
     await truncateAll();
     ({ jwt } = await registerAndLogin(app, { tenantName: 'Hotel Entrada Passada' }));
+    // Saída às 00:00 desliga a exceção da madrugada (SPEC-12, CA-12.t e CA-12.av): aqui vale a
+    // regra só por data, sem depender da hora em que a suíte roda. A exceção tem teste próprio,
+    // com o relógio fixo, em check-in-hours.test.js.
+    await sequelize.query("UPDATE tenants SET check_out_time = '00:00'");
     categoryId = (await createCategory(app, jwt, { price_per_night: 100 })).id;
     guestId = (await createGuest(app, jwt, { full_name: 'Hóspede Passado' })).id;
 });

@@ -13,3 +13,15 @@ export const HOTEL_TIMEZONE = 'America/Sao_Paulo';
 export function todayInHotel(now = new Date()) {
     return new Intl.DateTimeFormat('en-CA', { timeZone: HOTEL_TIMEZONE }).format(now);
 }
+
+/**
+ * Data e hora de agora no fuso do hotel: `{ date: 'YYYY-MM-DD', time: 'HH:MM' }`. A hora segue o
+ * formato dos horários do hotel (check_in_time, check_out_time), que se comparam como texto.
+ */
+export function nowInHotel(now = new Date()) {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+        timeZone: HOTEL_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(now).map(({ type, value }) => [type, value]));
+    return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
+}
