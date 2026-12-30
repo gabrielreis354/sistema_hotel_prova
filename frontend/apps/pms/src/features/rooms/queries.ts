@@ -33,6 +33,13 @@ export const roomKeys = {
  */
 const fresh = { refetchType: 'all' } as const;
 
+/**
+ * Sem rede, cadastro, edição e exclusão falham na hora. Pausada, a exclusão saía sozinha quando a rede
+ * voltava, com a pessoa já em outra tela (qa-explorador, 29/12). O "Liberar quarto" fica de fora: ele
+ * pausa de propósito, e o painel avisa.
+ */
+const WRITE = { networkMode: 'always' } as const;
+
 export const categoryKeys = {
   all: ['room-categories'] as const,
   detail: (id: string) => ['room-categories', id] as const,
@@ -62,6 +69,7 @@ export function useCreateRoom() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: RoomInput) => createRoom(input),
+    ...WRITE,
     onSuccess: () => qc.invalidateQueries({ queryKey: roomKeys.all, ...fresh }),
   });
 }
@@ -72,6 +80,7 @@ export function useUpdateRoom(id: string) {
     // Só as mudanças (changedRoomFields); `number` entra apenas na mensagem de 409.
     mutationFn: ({ changes, number }: { changes: RoomUpdateBody; number?: string }) =>
       updateRoom(id, changes, number),
+    ...WRITE,
     // roomKeys.all é prefixo de roomKeys.detail — uma invalidação cobre lista e detalhe.
     onSuccess: () => qc.invalidateQueries({ queryKey: roomKeys.all, ...fresh }),
   });
@@ -81,6 +90,7 @@ export function useDeleteRoom() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => deleteRoom(id),
+    ...WRITE,
     // Tira o quarto só da lista em cache (exact). Invalidar o prefixo rebuscaria o detalhe ainda
     // montado na tela e voltaria 404 do registro apagado; a lista rebusca sozinha ao montar.
     onSuccess: (_d, id) => {
@@ -137,6 +147,7 @@ export function useCreateCategory() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CategoryInput) => createCategory(input),
+    ...WRITE,
     onSuccess: () => qc.invalidateQueries({ queryKey: categoryKeys.all, ...fresh }),
   });
 }
@@ -145,6 +156,7 @@ export function useUpdateCategory(id: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CategoryInput) => updateCategory(id, input),
+    ...WRITE,
     onSuccess: () =>
       Promise.all([
         qc.invalidateQueries({ queryKey: categoryKeys.all, ...fresh }),
@@ -158,6 +170,7 @@ export function useDeleteCategory() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => deleteCategory(id),
+    ...WRITE,
     // Mesmo motivo do useDeleteRoom.
     onSuccess: (_d, id) => {
       qc.setQueryData<RoomCategory[]>(categoryKeys.all, (old) => old?.filter((c) => c.id !== id));
