@@ -20,7 +20,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-gestao_hotel}
       POSTGRES_USER: ${POSTGRES_USER:-hotel_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hotel_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env antes de subir o compose}
       POSTGRES_HOST_AUTH_METHOD: scram-sha-256
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -148,7 +148,7 @@ services:
       POSTGRES_PORT: 5432
       POSTGRES_DB: ${POSTGRES_DB:-gestao_hotel}
       POSTGRES_USER: ${POSTGRES_USER:-hotel_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hotel_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env antes de subir o compose}
       # JWT RS256 (ADR-006): as chaves NÃO estão na imagem (.dockerignore exclui keys/) —
       # entram pelo volume abaixo. Gere antes do primeiro `up`:
       #   node services/core-service/scripts/gerar_chaves_jwt.js
@@ -222,7 +222,7 @@ services:
     environment:
       POSTGRES_DB: gesway_analytics
       POSTGRES_USER: ${ANALYTICS_POSTGRES_USER:-analytics_user}
-      POSTGRES_PASSWORD: ${ANALYTICS_POSTGRES_PASSWORD:-analytics_password}
+      POSTGRES_PASSWORD: ${ANALYTICS_POSTGRES_PASSWORD:?defina ANALYTICS_POSTGRES_PASSWORD no .env antes de subir o compose}
       POSTGRES_HOST_AUTH_METHOD: scram-sha-256
     volumes:
       - analytics_postgres_data:/var/lib/postgresql/data
@@ -246,7 +246,7 @@ services:
       POSTGRES_PORT: 5432
       POSTGRES_DB: gesway_analytics
       POSTGRES_USER: ${ANALYTICS_POSTGRES_USER:-analytics_user}
-      POSTGRES_PASSWORD: ${ANALYTICS_POSTGRES_PASSWORD:-analytics_password}
+      POSTGRES_PASSWORD: ${ANALYTICS_POSTGRES_PASSWORD:?defina ANALYTICS_POSTGRES_PASSWORD no .env antes de subir o compose}
       # Só a chave PÚBLICA do JWT (ADR-006): o analytics verifica, nunca emite.
       JWT_PUBLIC_KEY_PATH: /app/keys/jwt-public.pem
       # Credencial do analytics (catálogo §8): lê a própria fila, publica só na DLX.
