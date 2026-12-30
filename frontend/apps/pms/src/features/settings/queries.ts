@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { myTenantOptions, tenantKeys } from '../tenant/index.js';
 import { useAuthStore } from '../../stores/auth.js';
 import { findAddress, updateHotel } from './settingsApi.js';
+import { getFnrhStatus, listCredentials, removeCredential, saveCredential, setFnrhActivation, type FnrhEnvironment } from './fnrhApi.js';
+import type { CredentialValues } from './fnrhRules.js';
 import { createUser, deleteUser, getUser, listUsers, updateUser, type UserInput } from './usersApi.js';
 
 /**
@@ -65,4 +67,41 @@ export function useDeleteUser() {
     // Só a lista: a ficha excluída ainda está na tela e buscá-la de novo daria 404.
     onSuccess: () => qc.invalidateQueries({ queryKey: userKeys.all, exact: true }),
   });
+}
+
+export const fnrhKeys = {
+  all: ['fnrh'] as const,
+  status: ['fnrh', 'status'] as const,
+  credentials: ['fnrh', 'credentials'] as const,
+};
+
+export function useFnrhStatus() {
+  return useQuery({ queryKey: fnrhKeys.status, queryFn: getFnrhStatus, staleTime: 0 });
+}
+
+export function useCredentials() {
+  return useQuery({ queryKey: fnrhKeys.credentials, queryFn: listCredentials, staleTime: 0 });
+}
+
+/** `gcTime: 0` pelo mesmo motivo da senha: a chave enviada não pode ficar guardada na mutação (CA-12.a). */
+export function useSaveCredential(environment: FnrhEnvironment) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (values: CredentialValues) => saveCredential(environment, values),
+    gcTime: 0,
+    onSuccess: () => qc.invalidateQueries({ queryKey: fnrhKeys.all }),
+  });
+}
+
+export function useRemoveCredential(environment: FnrhEnvironment) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => removeCredential(environment),
+    onSuccess: () => qc.invalidateQueries({ queryKey: fnrhKeys.all }),
+  });
+}
+
+export function useFnrhActivation() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: setFnrhActivation, onSuccess: (status) => qc.setQueryData(fnrhKeys.status, status) });
 }
