@@ -3,7 +3,6 @@ import { ProtectedRoute } from './routes/ProtectedRoute.js';
 import { RequireRole } from './routes/RequireRole.js';
 import { AppShell } from './components/AppShell.js';
 import { LoginPage } from './features/auth/LoginPage.js';
-import { Placeholder } from './components/Placeholder.js';
 import { GuestsListPage } from './features/guests/GuestsListPage.js';
 import { GuestNewPage, GuestEditPage } from './features/guests/GuestFormPages.js';
 import { GuestDetailPage } from './features/guests/GuestDetailPage.js';
@@ -18,12 +17,11 @@ import { AccountsListPage } from './features/accounts/AccountsListPage.js';
 import { AccountPage } from './features/accounts/AccountPage.js';
 import { IndicatorsPage } from './features/analytics/IndicatorsPage.js';
 import { TodayPage } from './features/today/index.js';
-import { HotelSettingsPage } from './features/settings/index.js';
+import { HotelSettingsPage, UserEditPage, UserNewPage, UsersListPage } from './features/settings/index.js';
 
 /**
  * Árvore de rotas. Duas camadas de proteção: ProtectedRoute exige sessão; RequireRole exige
- * papel. As telas ainda são placeholders — a Fase 0 entrega a estrutura navegável, cada tela
- * real chega na sua fase.
+ * papel.
  */
 export function App() {
   return (
@@ -58,10 +56,9 @@ export function App() {
               <Route path="indicadores" element={<IndicatorsPage />} />
               <Route path="config" element={<Navigate to="/config/hotel" replace />} />
               <Route path="config/hotel" element={<HotelSettingsPage />} />
-              <Route
-                path="config/usuarios"
-                element={<Placeholder title="Usuários" phase="Fase 1 — Configurações" />}
-              />
+              <Route path="config/usuarios" element={<UsersListPage />} />
+              <Route path="config/usuarios/novo" element={<UserNewPage />} />
+              <Route path="config/usuarios/:id/editar" element={<UserEditPage />} />
               {/* Escrita de quartos e categorias: espelha o requireRole('ADMIN') do backend. */}
               {roomsAdminRoutes}
             </Route>

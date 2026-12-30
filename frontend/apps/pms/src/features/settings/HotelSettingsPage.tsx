@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ErrorState, PageHeader, Spinner } from '@hotel/ui';
+import { ErrorState, Spinner } from '@hotel/ui';
 import { useOnline } from '../../lib/online.js';
 import type { Tenant } from '../tenant/index.js';
+import { SettingsHeader } from './components/SettingsHeader.js';
 import { HotelForm } from './HotelForm.js';
 import { useHotelToEdit } from './queries.js';
 
@@ -18,8 +19,9 @@ export function HotelSettingsPage() {
   }, [opened, fresh]);
 
   return (
-    <div className="max-w-xl space-y-4">
-      <PageHeader title="Configurações do hotel" />
+    <div className="space-y-4">
+      <SettingsHeader />
+      <div className="max-w-xl">
       {opened ? (
         <HotelForm tenant={opened} />
       ) : query.isError ? (
@@ -29,6 +31,7 @@ export function HotelSettingsPage() {
       ) : (
         <p className="text-sm text-gray-700">Sem conexão. Os dados do hotel aparecem quando a rede voltar.</p>
       )}
+      </div>
     </div>
   );
 }

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Button } from '@hotel/ui';
-import { WriteButton } from './Actions.js';
 
 /**
  * Exclusão em dois passos: "Excluir" arma, "Confirmar exclusão" executa. Ação de efeito
@@ -8,7 +7,6 @@ import { WriteButton } from './Actions.js';
  * motivo escrito — botão desabilitado não exibe tooltip no toque.
  */
 export function DeleteControl({
-  canWrite,
   blockedReason,
   hint,
   what,
@@ -16,7 +14,6 @@ export function DeleteControl({
   error,
   onConfirm,
 }: {
-  canWrite: boolean;
   blockedReason: string | null;
   /** Aviso que não bloqueia (ex.: "a categoria parece estar em uso"). */
   hint?: string | null;
@@ -31,14 +28,14 @@ export function DeleteControl({
   return (
     <section aria-label="Excluir" className="space-y-2 border-t border-gray-200 pt-4">
       {!armed ? (
-        <WriteButton
+        <Button
           variant="danger"
-          canWrite={canWrite}
-          blockedReason={blockedReason}
+          className="desk:h-8 desk:min-h-0 xl:px-3 xl:text-sm"
+          disabled={!!blockedReason}
           onClick={() => setArmed(true)}
         >
           Excluir
-        </WriteButton>
+        </Button>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <p className="w-full text-sm text-gray-700">Excluir {what}? Não dá para desfazer pela tela.</p>
@@ -50,8 +47,8 @@ export function DeleteControl({
           </Button>
         </div>
       )}
-      {canWrite && blockedReason && <p className="text-sm text-gray-600">{blockedReason}</p>}
-      {canWrite && !blockedReason && hint && <p className="text-sm text-gray-600">{hint}</p>}
+      {blockedReason && <p className="text-sm text-gray-600">{blockedReason}</p>}
+      {!blockedReason && hint && <p className="text-sm text-gray-600">{hint}</p>}
       {error && (
         <p role="alert" className="text-sm text-status-maintenance">
           {error}

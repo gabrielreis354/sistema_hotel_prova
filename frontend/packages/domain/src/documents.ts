@@ -27,6 +27,20 @@ export function formatCpf(cpf: string | null | undefined): string | null {
 /** Dígito verificador de módulo 11 (CPF e CNPJ). */
 const mod11 = (sum: number) => (sum % 11 < 2 ? 0 : 11 - (sum % 11));
 
+/** Mesma regra do backend (isValidCpf.js): 11 dígitos, puros ou no formato 000.000.000-00, e os verificadores. */
+export function isValidCpf(value: string): boolean {
+  const trimmed = value.trim();
+  if (!/^\d{11}$/.test(trimmed) && !/^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(trimmed)) return false;
+  const digits = trimmed.replace(/\D/g, '');
+  if (/^(\d)\1{10}$/.test(digits)) return false;
+  const digit = (size: number) => {
+    let sum = 0;
+    for (let i = 0; i < size; i += 1) sum += Number(digits[i]) * (size + 1 - i);
+    return mod11(sum);
+  };
+  return digit(9) === Number(digits[9]) && digit(10) === Number(digits[10]);
+}
+
 /**
  * CNPJ com ou sem pontuação, com os dígitos verificadores conferidos. Desde julho de 2026 a Receita emite
  * CNPJ alfanumérico (IN RFB 2.229/2024): letras nas 12 primeiras posições, dígitos nas 2 últimas. O valor

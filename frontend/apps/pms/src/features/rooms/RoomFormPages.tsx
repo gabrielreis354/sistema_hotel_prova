@@ -12,11 +12,11 @@ import {
 } from './queries.js';
 import { messageOf } from './errorMessages.js';
 import { mutateOnce } from '../../lib/submitLock.js';
-import { changedRoomFields, keepFirstSnapshot, roomDeleteBlockReason, toRoomInput } from './roomRules.js';
+import { READ_ONLY_REASON, changedRoomFields, keepFirstSnapshot, roomDeleteBlockReason, toRoomInput } from './roomRules.js';
 import type { RoomInput } from './roomsApi.js';
-import { DeleteControl } from './components/DeleteControl.js';
+import { DeleteControl } from '../../components/DeleteControl.js';
 import { ActionLink } from './components/Actions.js';
-import { FormShell } from './components/FormShell.js';
+import { FormShell } from '../../components/FormShell.js';
 import { LoadError } from '../../components/LoadError.js';
 
 const BACK = { backTo: '/quartos', backLabel: 'Quartos' } as const;
@@ -150,9 +150,8 @@ export function RoomEditPage() {
             }}
           />
           <DeleteControl
-            canWrite={canWrite}
             // Exclusão olha o status VIVO (não a foto do formulário): ocupado agora, bloqueia agora.
-            blockedReason={roomDeleteBlockReason(latest?.status ?? original.status)}
+            blockedReason={canWrite ? roomDeleteBlockReason(latest?.status ?? original.status) : READ_ONLY_REASON}
             what={`o quarto ${original.number}`}
             pending={del.isPending}
             error={deleteError}

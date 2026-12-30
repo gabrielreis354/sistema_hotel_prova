@@ -11,10 +11,11 @@ import {
   useDeleteCategory,
   useUpdateCategory,
 } from './queries.js';
+import { READ_ONLY_REASON } from './roomRules.js';
 import { messageOf } from './errorMessages.js';
 import { mutateOnce } from '../../lib/submitLock.js';
-import { DeleteControl } from './components/DeleteControl.js';
-import { FormShell } from './components/FormShell.js';
+import { DeleteControl } from '../../components/DeleteControl.js';
+import { FormShell } from '../../components/FormShell.js';
 import { LoadError } from '../../components/LoadError.js';
 
 const BACK = { backTo: '/quartos/categorias', backLabel: 'Categorias' } as const;
@@ -93,10 +94,9 @@ export function CategoryEditPage() {
             }}
           />
           <DeleteControl
-            canWrite={canWrite}
             // Sem trava no cliente: quem decide "em uso" é o backend (409, mensagem em
             // errorMessages). A dica abaixo é só ajuda, com o que já estava em cache.
-            blockedReason={null}
+            blockedReason={canWrite ? null : READ_ONLY_REASON}
             hint={
               roomsInCache
                 ? `Pela última lista de quartos, ${roomsInCache === 1 ? '1 quarto usa' : `${roomsInCache} quartos usam`} esta categoria — o sistema recusa a exclusão enquanto houver.`
