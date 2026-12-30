@@ -214,7 +214,7 @@ Endpoints já existem.
 ### T-05.8 — Configurações 🔲 *(~2 dias)*
 
 **Critérios de aceitação**
-- [ ] **CA-05.8.a** — CRUD de usuários com papel (substitui o placeholder)
+- [x] **CA-05.8.a** — CRUD de usuários com papel (substitui o placeholder)
 - [x] **CA-05.8.b** — Dados do hotel (`/tenants/me`), incluindo `booking_enabled` e `deposit_percent`, os horários e o Cadastur (SPEC-12, CA-12.r e CA-12.s)
 - [ ] **CA-05.8.c** — Cardápio de produtos *(pendência: fora da T-05.8 por decisão do Sirlande de 29/12/2026; não está na SPEC-12 nem no Documento 08)*
 
