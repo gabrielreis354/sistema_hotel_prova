@@ -277,7 +277,7 @@ demonstração não parar.
 | Tarefa | O quê | Quem | Sprint | Dias-dev | CA |
 |---|---|---|---|---|---|
 | T-12.1 | Estudo da API ✅ e credencial de homologação | Gabriel · Weslley | S15 | 3 | n |
-| T-05.8 | Hotel, usuários, credencial cifrada e aviso do Cadastur. API ✅, telas pendentes | Gabriel · Sirlande | S16–S17 | 13 | a, b, d, r |
+| T-05.8 | Hotel, usuários, credencial cifrada e aviso do Cadastur. API ✅, telas em revisão (#268, #269 e o PR da FNRH) | Gabriel · Sirlande | S16–S17 | 13 | a, b, d, r |
 | T-12.4 A | Cliente, simulador, fila e worker, provados com dados de teste gravados no banco. ✅ #259 | Gabriel | S17–S18 | 16 com a B | e, f, h, i, j, l, m, al, ap |
 | T-12.8 | PIX por hotel, usando o mesmo cofre (liberada pela D-13) | Gabriel · Weslley | S18–S19 | 5 | aa–ac, af, ag, aq, ar |
 | T-12.2 | Horários, janela do check-in e diária (Portaria MTur 28/2025). API ✅ #261, telas pendentes | Gabriel | S18 | 3 | s, t, u, av |

@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button, Field, Input } from '@hotel/ui';
+import { messageOf } from '../../lib/http.js';
 import { ButtonLink } from '../../components/links.js';
 import { Select } from '../../components/Select.js';
 import { OWN_ROLE_REASON, ROLES, roleLabel, userSchema, type UserValues } from './userRules.js';
@@ -34,7 +35,7 @@ export function UserForm({ mode, defaultValues, self = false, submitting, onSubm
     setServerError(null);
     onSubmit(values, (e) => {
       if (e instanceof UserFieldError) setError(e.field, { message: e.message }, { shouldFocus: true });
-      else setServerError(e.message);
+      else setServerError(messageOf(e));
     });
   }
 

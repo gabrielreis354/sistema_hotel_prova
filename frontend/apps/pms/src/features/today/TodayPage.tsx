@@ -6,6 +6,7 @@ import { Button, ErrorState, Notice, PageHeader, Spinner, cn } from '@hotel/ui';
 
 import { useRooms } from '../rooms/index.js';
 import { useMyTenant } from '../tenant/index.js';
+import { fnrhAttention, useFnrhStatus } from '../settings/index.js';
 import { useAuthStore } from '../../stores/auth.js';
 import { REFRESH, useArrivals, useInHouse, useTodayAlerts } from './queries.js';
 import { arrivalRows, cleaningRows, departureRows, departuresError, inHouseRows, isStale, loadState, soldToday } from './todayLogic.js';
@@ -35,6 +36,7 @@ export function TodayPage() {
   const checkOutTime = tenant?.check_out_time ?? DEFAULT_CHECK_OUT_TIME;
   // Aviso só para quem pode renovar: a recepção não abre Configurações.
   const isAdmin = useAuthStore((s) => s.user?.role === 'ADMIN');
+  const fnrh = useFnrhStatus({ enabled: isAdmin, refetchInterval: REFRESH });
   const clock = useMemo<CheckInClock>(() => ({ time, checkOutTime }), [time, checkOutTime]);
   const inHouse = useInHouse();
   const arrivals = useArrivals(today);
@@ -91,6 +93,7 @@ export function TodayPage() {
     cleaning: cleaning.length,
     pendingTooLong: alerts.data?.pendingTooLong ?? 0,
     cadastur: isAdmin ? tenant?.cadastur_status : undefined,
+    fnrh: isAdmin ? fnrhAttention(fnrh.data) : 0,
   });
   const attentionTotal = attention.reduce((n, a) => n + a.count, 0);
 

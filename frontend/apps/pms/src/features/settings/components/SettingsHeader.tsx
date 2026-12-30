@@ -5,6 +5,7 @@ import { TabNav } from '../../../components/TabNav.js';
 const TABS = [
   { to: '/config/hotel', label: 'Hotel' },
   { to: '/config/usuarios', label: 'Usuários' },
+  { to: '/config/fnrh', label: 'FNRH' },
 ] as const;
 
 /** Cabeçalho das telas de Configurações: título, abas e a ação principal. */
