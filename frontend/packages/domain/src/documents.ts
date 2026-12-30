@@ -23,3 +23,29 @@ export function formatCpf(cpf: string | null | undefined): string | null {
   if (!CPF_CHARS.test(trimmed) || digits.length !== 11) return cpf;
   return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
 }
+
+/** Dígito verificador de módulo 11 (CPF e CNPJ). */
+const mod11 = (sum: number) => (sum % 11 < 2 ? 0 : 11 - (sum % 11));
+
+/**
+ * CNPJ com ou sem pontuação, com os dígitos verificadores conferidos. Desde julho de 2026 a Receita emite
+ * CNPJ alfanumérico (IN RFB 2.229/2024): letras nas 12 primeiras posições, dígitos nas 2 últimas. O valor
+ * de cada caractere é o código ASCII menos 48, então o CNPJ só de números dá o mesmo resultado de sempre.
+ */
+export function isValidCnpj(value: string): boolean {
+  const raw = value.toUpperCase().replace(/[.\-/\s]/g, '');
+  if (!/^[0-9A-Z]{12}\d{2}$/.test(raw) || /^(.)\1{13}$/.test(raw)) return false;
+  const digit = (size: number) => {
+    let sum = 0;
+    for (let i = 0; i < size; i += 1) sum += (raw.charCodeAt(i) - 48) * (((size - 1 - i) % 8) + 2);
+    return mod11(sum);
+  };
+  return digit(12) === Number(raw[12]) && digit(13) === Number(raw[13]);
+}
+
+/** CNPJ no formato `00.000.000/0000-00`. Entrada que não tem 14 posições volta como veio. */
+export function formatCnpj(value: string): string {
+  const raw = value.toUpperCase().replace(/[.\-/\s]/g, '');
+  if (!/^[0-9A-Z]{12}\d{2}$/.test(raw)) return value;
+  return `${raw.slice(0, 2)}.${raw.slice(2, 5)}.${raw.slice(5, 8)}/${raw.slice(8, 12)}-${raw.slice(12)}`;
+}

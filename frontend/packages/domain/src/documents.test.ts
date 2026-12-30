@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatCpf } from './index.js';
+import { formatCnpj, formatCpf, isValidCnpj } from './index.js';
 
 describe('formatCpf', () => {
   it('11 digitos crus viram 000.000.000-00', () => {
@@ -29,5 +29,30 @@ describe('formatCpf', () => {
     expect(formatCpf(undefined)).toBeNull();
     expect(formatCpf('')).toBeNull();
     expect(formatCpf('   ')).toBeNull();
+  });
+});
+
+describe('CNPJ', () => {
+  it('confere os dígitos, com ou sem pontuação', () => {
+    expect(isValidCnpj('11.222.333/0001-81')).toBe(true);
+    expect(isValidCnpj('11222333000181')).toBe(true);
+    expect(isValidCnpj('11.222.333/0001-82')).toBe(false);
+    expect(isValidCnpj('11.222.333/0001-71')).toBe(false);
+  });
+
+  it('aceita o alfanumérico, inclusive em minúscula (exemplo da Receita)', () => {
+    expect(isValidCnpj('12.ABC.345/01DE-35')).toBe(true);
+    expect(isValidCnpj('12abc34501de35')).toBe(true);
+    expect(isValidCnpj('12.ABC.345/01DE-36')).toBe(false);
+  });
+
+  it('recusa repetido, curto, comprido e vazio', () => {
+    for (const v of ['00.000.000/0000-00', '1122233300018', '112223330001811', '', '11.222.333/0001-8A']) expect(isValidCnpj(v), v).toBe(false);
+  });
+
+  it('formata as 14 posições e devolve o resto como veio', () => {
+    expect(formatCnpj('11222333000181')).toBe('11.222.333/0001-81');
+    expect(formatCnpj('12abc34501de35')).toBe('12.ABC.345/01DE-35');
+    expect(formatCnpj('123')).toBe('123');
   });
 });
