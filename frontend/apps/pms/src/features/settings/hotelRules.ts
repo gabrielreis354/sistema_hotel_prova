@@ -36,7 +36,8 @@ const fields = z.object({
   state: z.string(),
   city_ibge_code: z.string(),
   cadastur_number: text,
-  cadastur_expires_at: z.string(),
+  // O campo de data aceita ano com 5 ou 6 dígitos, que a API recusa sem dizer o campo.
+  cadastur_expires_at: z.string().refine((v) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v), 'Data inválida. Confira o ano'),
   check_in_time: z.string(),
   check_out_time: z.string(),
   off_hours_policy: z.string().trim().max(POLICY_MAX, `Até ${POLICY_MAX} caracteres`),
@@ -110,7 +111,7 @@ export function changedHotelFields(original: HotelValues, values: HotelValues): 
 
 /**
  * O que o CEP preenche. Cidade de CEP único não traz rua nem bairro: na mesma cidade, fica o que estava
- * digitado; em outra, são apagados, porque eram do endereço antigo.
+ * digitado; em outra, são apagados com o número e o complemento, porque eram do endereço antigo.
  */
 export function addressValues(a: Address, currentCity: string): Partial<HotelValues> {
   const found: Partial<HotelValues> = {
@@ -121,7 +122,7 @@ export function addressValues(a: Address, currentCity: string): Partial<HotelVal
   };
   const filled = Object.fromEntries(Object.entries(found).filter(([, v]) => v)) as Partial<HotelValues>;
   const moved = Boolean(a.city) && a.city !== currentCity.trim();
-  return { ...(moved ? { street: '', neighborhood: '' } : {}), ...filled, city_ibge_code: a.city_ibge_code ?? '' };
+  return { ...(moved ? { street: '', street_number: '', address_complement: '', neighborhood: '' } : {}), ...filled, city_ibge_code: a.city_ibge_code ?? '' };
 }
 
 type KnownCity = Pick<HotelValues, 'city' | 'state' | 'city_ibge_code'>;

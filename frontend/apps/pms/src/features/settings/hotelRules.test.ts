@@ -36,6 +36,11 @@ describe('formulário do hotel (T-05.8)', () => {
     expect(errorsOf({ check_in_time: '16:00', check_out_time: '12:00' })).toHaveProperty('check_in_time');
   });
 
+  it('validade do Cadastur com ano de 5 dígitos é recusada no campo', () => {
+    expect(errorsOf({ cadastur_expires_at: '20270-01-01' })).toHaveProperty('cadastur_expires_at');
+    expect(errorsOf({ cadastur_expires_at: '' })).toEqual({});
+  });
+
   it('par antigo fora da regra não trava o resto do formulário, mas mexer nele confere', () => {
     const antigo = { ...base, check_in_time: '16:00', check_out_time: '11:00' };
     expect(errorsOf({ ...antigo, street: 'Rua Nova' }, antigo)).toEqual({});
@@ -66,7 +71,7 @@ describe('formulário do hotel (T-05.8)', () => {
       city: 'Jarinu', state: 'SP', city_ibge_code: '3525201',
     });
     expect(addressValues({ city: 'Jarinu', state: 'SP', city_ibge_code: null }, 'Atibaia')).toEqual({
-      street: '', neighborhood: '', city: 'Jarinu', state: 'SP', city_ibge_code: '',
+      street: '', street_number: '', address_complement: '', neighborhood: '', city: 'Jarinu', state: 'SP', city_ibge_code: '',
     });
   });
 

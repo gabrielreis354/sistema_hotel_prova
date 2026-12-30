@@ -4,6 +4,7 @@ import { Button, Field, Input, Notice, Section } from '@hotel/ui';
 import { InfoNotice } from '../../../components/InfoNotice.js';
 import { messageOf } from '../../../lib/http.js';
 import { incompleteInput } from '../../../lib/incompleteInput.js';
+import { useKeepFocus } from '../../../lib/keepFocus.js';
 import { mutateOnce } from '../../../lib/submitLock.js';
 import type { FnrhStatus } from '../fnrhApi.js';
 import { startError, startsAtISO } from '../fnrhRules.js';
@@ -19,6 +20,8 @@ export function ActivationSection({ status }: { status: FnrhStatus }) {
   const activation = useFnrhActivation();
   const lock = useRef(false);
   const pending = activation.isPending;
+
+  const ref = useKeepFocus<HTMLDivElement>(`${status.enabled}-${confirming}-${pending}`);
 
   function send(body: { enabled: boolean; starts_at?: string }) {
     setError(null);
@@ -42,6 +45,7 @@ export function ActivationSection({ status }: { status: FnrhStatus }) {
   const future = status.starts_at !== null && new Date(status.starts_at).getTime() > Date.now();
 
   return (
+    <div ref={ref} onKeyDown={(e) => e.key === 'Escape' && !pending && setConfirming(false)}>
     <Section title="Envio das fichas">
       {error && <Notice tone="error">{error}</Notice>}
       {status.enabled ? (
@@ -60,7 +64,7 @@ export function ActivationSection({ status }: { status: FnrhStatus }) {
                 <Button variant="danger" disabled={pending} onClick={() => send({ enabled: false })}>
                   {pending ? 'Desligando…' : 'Sim, desligar envio'}
                 </Button>
-                <Button variant="ghost" disabled={pending} onClick={() => setConfirming(false)}>
+                <Button data-focus variant="ghost" disabled={pending} onClick={() => setConfirming(false)}>
                   Manter ligado
                 </Button>
               </div>
@@ -95,5 +99,6 @@ export function ActivationSection({ status }: { status: FnrhStatus }) {
         </>
       )}
     </Section>
+    </div>
   );
 }

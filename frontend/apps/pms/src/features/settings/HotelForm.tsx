@@ -7,6 +7,7 @@ import { TextArea } from '../../components/TextArea.js';
 import { InfoNotice } from '../../components/InfoNotice.js';
 import { messageOf } from '../../lib/http.js';
 import { incompleteInput } from '../../lib/incompleteInput.js';
+import { useKeepFocus } from '../../lib/keepFocus.js';
 import { mutateOnce } from '../../lib/submitLock.js';
 import type { Tenant } from '../tenant/index.js';
 import {
@@ -28,12 +29,16 @@ type Result = { tone: 'success' | 'error'; text: string };
 export function HotelForm({ tenant }: { tenant: Tenant }) {
   // A base da comparação é o que estava na tela, e muda só quando a própria pessoa salva.
   const [saved, setSaved] = useState(() => toHotelValues(tenant));
+  // O mesmo valor, lido na hora: com a resposta entre dois cliques, a trava já soltou e a tela ainda não
+  // redesenhou. Comparar com o `saved` daquele desenho mandava o PUT de novo (qa-explorador, 29/12).
+  const savedNow = useRef(saved);
   const [cadastur, setCadastur] = useState(tenant.cadastur_status);
   const [result, setResult] = useState<Result | null>(null);
   const [cepError, setCepError] = useState<string | null>(null);
   const update = useUpdateHotel();
   const address = useFindAddress();
   const lock = useRef(false);
+  const footerRef = useKeepFocus<HTMLDivElement>(String(update.isPending));
   const cepLock = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   // O endereço conferido por último (o gravado ou o da busca): é dele que o código do município vale.
@@ -79,11 +84,12 @@ export function HotelForm({ tenant }: { tenant: Tenant }) {
       const what = partial.type === 'date' ? 'a data' : 'o horário';
       return setError(partial.name as keyof HotelValues, { message: `Complete ${what} ou apague o campo inteiro` }, { shouldFocus: true });
     }
-    const changes = changedHotelFields(saved, values);
+    const changes = changedHotelFields(savedNow.current, values);
     if (Object.keys(changes).length === 0) return setResult({ tone: 'success', text: 'Nada mudou: os dados já estavam salvos.' });
     mutateOnce(lock, update.mutate, changes, {
       onSuccess: (updated) => {
         const next = toHotelValues(updated);
+        savedNow.current = next;
         setSaved(next);
         setKnown(next);
         setCadastur(updated.cadastur_status);
@@ -186,7 +192,7 @@ export function HotelForm({ tenant }: { tenant: Tenant }) {
               <Input aria-invalid={!!errors.cadastur_number} autoComplete="off" {...register('cadastur_number')} />
             </Field>
             <Field label="Válido até" error={errors.cadastur_expires_at?.message}>
-              <Input type="date" aria-invalid={!!errors.cadastur_expires_at} {...register('cadastur_expires_at')} />
+              <Input type="date" max="9999-12-31" aria-invalid={!!errors.cadastur_expires_at} {...register('cadastur_expires_at')} />
             </Field>
           </div>
         </Section>
@@ -200,6 +206,7 @@ export function HotelForm({ tenant }: { tenant: Tenant }) {
               <Input type="time" aria-invalid={!!errors.check_out_time} {...register('check_out_time')} />
             </Field>
           </div>
+          <p className="text-sm text-gray-600">Sem horário de saída, vale 12:00.</p>
           <Field label="Entrada antecipada e saída tardia" error={errors.off_hours_policy?.message}>
             <TextArea
               aria-invalid={!!errors.off_hours_policy}
@@ -227,7 +234,7 @@ export function HotelForm({ tenant }: { tenant: Tenant }) {
           </div>
         </Section>
 
-        <div className="space-y-3">
+        <div ref={footerRef} className="space-y-3">
           {result && <Notice tone={result.tone}>{result.text}</Notice>}
           <Button type="submit" className="w-full sm:w-auto" disabled={update.isPending || address.isPending}>
             {update.isPending ? 'Salvando…' : 'Salvar dados do hotel'}

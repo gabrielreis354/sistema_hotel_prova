@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@hotel/ui';
+import { useKeepFocus } from '../lib/keepFocus.js';
 
 /**
  * Exclusão em dois passos: "Excluir" arma, "Confirmar exclusão" executa. Ação de efeito
@@ -24,9 +25,15 @@ export function DeleteControl({
   onConfirm: () => void;
 }) {
   const [armed, setArmed] = useState(false);
+  const ref = useKeepFocus<HTMLElement>(`${armed}-${pending}`);
 
   return (
-    <section aria-label="Excluir" className="space-y-2 border-t border-gray-200 pt-4">
+    <section
+      ref={ref}
+      aria-label="Excluir"
+      onKeyDown={(e) => e.key === 'Escape' && !pending && setArmed(false)}
+      className="space-y-2 border-t border-gray-200 pt-4"
+    >
       {!armed ? (
         <Button
           variant="danger"
@@ -42,7 +49,7 @@ export function DeleteControl({
           <Button variant="danger" disabled={pending} onClick={onConfirm}>
             {pending ? 'Excluindo…' : 'Confirmar exclusão'}
           </Button>
-          <Button variant="ghost" disabled={pending} onClick={() => setArmed(false)}>
+          <Button data-focus variant="ghost" disabled={pending} onClick={() => setArmed(false)}>
             Manter
           </Button>
         </div>

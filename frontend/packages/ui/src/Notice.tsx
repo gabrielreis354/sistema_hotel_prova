@@ -26,7 +26,7 @@ export const Notice = forwardRef<HTMLParagraphElement, { tone: NoticeTone; child
       ref={ref}
       tabIndex={-1}
       role={tone === 'error' ? 'alert' : 'status'}
-      className={cn(noticeFrame(tone), 'p-2 text-sm text-gray-900 focus:outline-none', className)}
+      className={cn(noticeFrame(tone), 'p-2 text-sm text-gray-900 [overflow-wrap:anywhere] focus:outline-none', className)}
     >
       {children}
     </p>

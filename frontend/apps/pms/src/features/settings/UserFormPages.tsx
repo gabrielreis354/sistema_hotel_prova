@@ -10,10 +10,13 @@ import { mutateOnce } from '../../lib/submitLock.js';
 import { useAuthStore } from '../../stores/auth.js';
 import { UserForm } from './UserForm.js';
 import { useCreateUser, useDeleteUser, useUpdateUser, useUser } from './queries.js';
-import { EMPTY_USER, OWN_DELETE_REASON, changedUserFields, toUserValues, type UserValues } from './userRules.js';
+import { EMPTY_USER, OWN_DELETE_REASON, changedUserFields, normalizeEmail, toUserValues, type UserValues } from './userRules.js';
 
 const LIST = '/config/usuarios';
 const BACK = { backTo: LIST, backLabel: 'Usuários' } as const;
+
+/** O aviso que a lista mostra uma vez ao voltar. */
+const listNotice = (notice: string) => ({ state: { notice } });
 
 export function UserNewPage() {
   const navigate = useNavigate();
@@ -27,7 +30,10 @@ export function UserNewPage() {
           defaultValues={EMPTY_USER}
           submitting={create.isPending}
           onSubmit={(values, fail) => {
-            mutateOnce(lock, create.mutate, values, { onSuccess: () => navigate(LIST), onError: fail });
+            mutateOnce(lock, create.mutate, { ...values, email: normalizeEmail(values.email) }, {
+              onSuccess: () => navigate(LIST, listNotice(`${values.name} já pode entrar no sistema.`)),
+              onError: fail,
+            });
           }}
         />
       </Card>
@@ -74,7 +80,8 @@ export function UserEditPage() {
             onSubmit={(values, fail) => {
               const changes = changedUserFields(opened, values);
               if (Object.keys(changes).length === 0) return navigate(LIST);
-              mutateOnce(lock, update.mutate, changes, { onSuccess: () => navigate(LIST), onError: fail });
+              const text = changes.password ? `Dados e senha de ${values.name} salvos.` : `Dados de ${values.name} salvos.`;
+              mutateOnce(lock, update.mutate, changes, { onSuccess: () => navigate(LIST, listNotice(text)), onError: fail });
             }}
           />
           <DeleteControl
@@ -85,7 +92,10 @@ export function UserEditPage() {
             error={deleteError}
             onConfirm={() => {
               setDeleteError(null);
-              mutateOnce(lock, del.mutate, id, { onSuccess: () => navigate(LIST), onError: (e) => setDeleteError(messageOf(e)) });
+              mutateOnce(lock, del.mutate, id, {
+                onSuccess: () => navigate(LIST, listNotice(`Acesso de ${opened.name} excluído.`)),
+                onError: (e) => setDeleteError(messageOf(e)),
+              });
             }}
           />
         </Card>

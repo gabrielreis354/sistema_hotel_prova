@@ -5,6 +5,7 @@ import { formatDateTimeBR } from '@hotel/domain';
 import { Button, Field, Input, Notice, Section } from '@hotel/ui';
 import { InfoNotice } from '../../../components/InfoNotice.js';
 import { messageOf } from '../../../lib/http.js';
+import { useKeepFocus } from '../../../lib/keepFocus.js';
 import { mutateOnce } from '../../../lib/submitLock.js';
 import type { Credential, FnrhEnvironment } from '../fnrhApi.js';
 import { credentialSchema, type CredentialValues } from '../fnrhRules.js';
@@ -38,6 +39,9 @@ export function CredentialSection({
   const configured = credential?.configured ?? false;
   const editing = !configured || mode === 'replace';
 
+  const busy = save.isPending || remove.isPending;
+  const ref = useKeepFocus<HTMLDivElement>(`${configured}-${mode}-${busy}`);
+
   function close(next: Result | null) {
     reset();
     save.reset();
@@ -46,6 +50,7 @@ export function CredentialSection({
   }
 
   return (
+    <div ref={ref} onKeyDown={(e) => e.key === 'Escape' && !busy && mode !== 'view' && close(null)}>
     <Section title="Credencial do hotel">
       {result && <Notice tone={result.tone}>{result.text}</Notice>}
       <p className="text-sm text-gray-700">
@@ -116,12 +121,13 @@ export function CredentialSection({
             >
               {remove.isPending ? 'Removendo…' : 'Sim, remover credencial'}
             </Button>
-            <Button variant="ghost" disabled={remove.isPending} onClick={() => setMode('view')}>
+            <Button data-focus variant="ghost" disabled={remove.isPending} onClick={() => setMode('view')}>
               Manter credencial
             </Button>
           </div>
         </div>
       )}
     </Section>
+    </div>
   );
 }

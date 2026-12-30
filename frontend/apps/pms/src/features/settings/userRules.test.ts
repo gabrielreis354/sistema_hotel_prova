@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_USER, changedUserFields, sortUsers, toUserValues, userSchema } from './userRules.js';
+import { EMPTY_USER, changedUserFields, sortUsers, toUserValues, userSchema, normalizeEmail } from './userRules.js';
 
 const ok = { ...EMPTY_USER, name: 'Ana', email: 'ana@aurora.example', password: 'senha-boa' };
 const fieldsWithError = (mode: 'create' | 'edit', over: object) => {
@@ -33,5 +33,14 @@ describe('formulário de usuário (T-05.8)', () => {
 
   it('a lista sai em ordem de nome, com acento no lugar', () => {
     expect(sortUsers([{ name: 'Zeca' }, { name: 'Élcio' }, { name: 'Ana' }]).map((u) => u.name)).toEqual(['Ana', 'Élcio', 'Zeca']);
+  });
+});
+
+describe('e-mail do usuário (qa-explorador 🟡-1)', () => {
+  const antigo = { ...EMPTY_USER, name: 'Maria', email: 'Maria.Caixa@qa.test' };
+  it('grava em minúsculas; quem não mexe no e-mail não tem o acesso trocado', () => {
+    expect(normalizeEmail(' RECEP1@Aurora.example ')).toBe('recep1@aurora.example');
+    expect(changedUserFields(antigo, { ...antigo, name: 'Maria C.' })).toEqual({ name: 'Maria C.' });
+    expect(changedUserFields(antigo, { ...antigo, email: 'Maria@qa.test' })).toEqual({ email: 'maria@qa.test' });
   });
 });
