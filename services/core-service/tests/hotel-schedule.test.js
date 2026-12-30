@@ -43,8 +43,13 @@ describe('regra das 3 horas de limpeza', () => {
         expect(cleaningGapError(checkIn, checkOut) === null).toBe(valid);
     });
 
-    it('um dos dois vazio não tem regra a conferir', () => {
-        expect(cleaningGapError('18:00', null)).toBeNull();
+    it('sem horário de saída, confere contra 12:00 e diz isso (decisão de 29/12)', () => {
+        expect(cleaningGapError('15:00', null)).toBeNull();
+        expect(cleaningGapError('15:01', null)?.error).toContain('sem horário cadastrado, vale 12:00');
+        expect(cleaningGapError('16:00', '11:00')?.error).not.toContain('sem horário cadastrado');
+    });
+
+    it('sem horário de entrada não há regra a conferir', () => {
         expect(cleaningGapError(null, '10:00')).toBeNull();
     });
 });
@@ -64,6 +69,14 @@ describe('PUT /tenants/me com os horários', () => {
         expect(res.status).toBe(422);
         expect(res.body.error).toContain('3 horas');
         expect((await put({ check_out_time: '11:00' })).status).toBe(200);
+    });
+
+    it('sem saída gravada, recusa entrada depois das 15:00; apagar a saída também confere', async () => {
+        expect((await put({ check_in_time: '14:00', check_out_time: '' })).status).toBe(200);
+        expect((await put({ check_in_time: '22:00' })).status).toBe(422);
+        expect((await put({ check_in_time: '16:00', check_out_time: '13:00' })).status).toBe(200);
+        expect((await put({ check_out_time: '' })).status).toBe(422);
+        expect((await put({ check_in_time: '14:00', check_out_time: '11:00' })).status).toBe(200);
     });
 
     it('par antigo fora da regra não trava a troca de outro campo (🟡-4)', async () => {
