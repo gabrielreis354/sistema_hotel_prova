@@ -1,4 +1,4 @@
-import type { components } from '@hotel/api-client';
+import type { components, paths } from '@hotel/api-client';
 import { api } from '../../lib/api.js';
 import { ApiError } from '../../lib/http.js';
 
@@ -25,6 +25,19 @@ export interface ReservationListParams {
   limit: number;
 }
 
+/**
+ * Consulta geral da listagem: período opcional e situação (`status=A,B`, allowlist no servidor).
+ * O painel "Hoje" pede `status=CHECKED_IN` sem período — o hóspede com saída atrasada sairia
+ * da janela de datas. A tela de Reservas continua usando ReservationListParams (período fixo).
+ */
+export interface ReservationQuery {
+  from?: string;
+  to?: string;
+  status?: string;
+  page: number;
+  limit: number;
+}
+
 export interface CreateReservationInput {
   guest_id: string;
   room_id: string;
@@ -47,6 +60,12 @@ export function serverMessage(body: unknown): string | undefined {
   return undefined;
 }
 
+const CHECK_IN_WINDOW_CODES = ['CHECK_IN_TOO_EARLY', 'RESERVATION_EXPIRED'];
+
+export function isCheckInWindowError(body: unknown): boolean {
+  return typeof body === 'object' && body !== null && 'code' in body && CHECK_IN_WINDOW_CODES.includes(String(body.code));
+}
+
 /** Erro de reserva com os quartos em conflito, quando o 409 os informa (RoomOccupied). */
 export class RoomConflictError extends ApiError {
   constructor(
@@ -63,7 +82,7 @@ export class RoomConflictError extends ApiError {
  * tenant inteiro (princípio 7). Com page/limit o backend responde sempre { data, total, … };
  * o ramo de array só existe porque o Swagger declara os dois formatos no mesmo 200.
  */
-export async function listReservations(params: ReservationListParams): Promise<ReservationPage> {
+export async function listReservations(params: ReservationQuery): Promise<ReservationPage> {
   const { data, error, response } = await api.GET('/reservations', { params: { query: params } });
   if (error || !response.ok || !data) {
     throw new ApiError(serverMessage(error) ?? 'Falha ao carregar reservas.', response.status);
@@ -135,6 +154,50 @@ export async function createReservation(input: CreateReservationInput): Promise<
   return data;
 }
 
+export type Payment = components['schemas']['Payment'];
+export type PaymentInput = paths['/payments']['post']['requestBody']['content']['application/json'];
+
+/**
+ * Sem resposta, não se sabe se o pagamento gravou. "Falhou" faria a recepção registrar de novo e
+ * cobrar duas vezes (D7 do M5-b): a mensagem manda conferir a conta, que a tela recarrega.
+ */
+export const PAYMENT_UNKNOWN_MESSAGE =
+  'Sem resposta do servidor. O pagamento pode ter sido registrado: confira a conta abaixo antes de registrar de novo.';
+
+/**
+ * Navegador sem rede: o pedido nem sai, então aqui dá para afirmar que NADA foi gravado — o
+ * oposto da falha sem resposta, em que o pagamento pode ter entrado.
+ */
+export const PAYMENT_OFFLINE_MESSAGE =
+  'Sem conexão: o pagamento não foi registrado. Reconecte e registre de novo.';
+
+/** Registra um pagamento (POST /payments). Pela reserva no check-out — ver paymentLogic.paymentBody. */
+export async function createPayment(body: PaymentInput): Promise<Payment> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new ApiError(PAYMENT_OFFLINE_MESSAGE, 0);
+  }
+  let result;
+  try {
+    result = await api.POST('/payments', { body });
+  } catch {
+    throw new ApiError(PAYMENT_UNKNOWN_MESSAGE, 0);
+  }
+  const { data, error, response } = result;
+  if (response.status === 404) {
+    throw new ApiError('A reserva não existe mais neste hotel — pode ter sido excluída. Nada foi registrado.', 404);
+  }
+  // 502/503/504 sem o corpo do backend: o proxy desistiu ou o servidor caiu, talvez depois do
+  // commit. Mesmo caso da rede: conferir antes de repetir (🟡-2 do qa-redteam). O 503 do próprio
+  // backend (consumo em migração) vem com motivo e é recusado antes de gravar.
+  if ([502, 503, 504].includes(response.status) && !serverMessage(error)) {
+    throw new ApiError(PAYMENT_UNKNOWN_MESSAGE, response.status);
+  }
+  if (error || !response.ok || !data) {
+    throw new ApiError(serverMessage(error) ?? 'Não foi possível registrar o pagamento.', response.status);
+  }
+  return data;
+}
+
 export type ReservationTransition = 'check-in' | 'check-out' | 'cancel';
 
 const TRANSITION_FAILURE: Record<ReservationTransition, string> = {
@@ -157,12 +220,19 @@ export async function transitionReservation(id: string, action: ReservationTrans
         ? await api.PUT('/reservations/{id}/check-out', options)
         : await api.PUT('/reservations/{id}/cancel', options);
 
+  // Check-in fora da janela de datas (regra de 15/11/2026): não é corrida com outro atendimento,
+  // e a mensagem do servidor já diz o que fazer.
+  if (response.status === 422 && isCheckInWindowError(error)) {
+    throw new ApiError(serverMessage(error) ?? TRANSITION_FAILURE[action], 422);
+  }
+  // O motivo do servidor só entra quando é texto para gente: o do check-in e o do check-out trazem
+  // o código cru do status ('CHECKED_IN'), que a recepção não lê (SPEC-11, CA-11.b). Qualquer
+  // palavra em CAIXA_ALTA conta como código e tira o motivo — o padrão é esconder. A situação nova
+  // aparece no selo da tela, que recarrega.
   if (response.status === 422) {
     const detail = serverMessage(error);
-    throw new ApiError(
-      `A reserva mudou de situação em outro atendimento${detail ? ` (${detail})` : ''}. A tela foi atualizada — confira antes de tentar de novo.`,
-      422,
-    );
+    const readable = detail && !/\b[A-Z][A-Z_]{2,}\b/.test(detail) ? ` (${detail})` : '';
+    throw new ApiError(`A reserva mudou de situação em outro atendimento${readable}. A tela foi atualizada — confira antes de tentar de novo.`, 422);
   }
   if (error || !response.ok || !data) {
     throw new ApiError(serverMessage(error) ?? TRANSITION_FAILURE[action], response.status);

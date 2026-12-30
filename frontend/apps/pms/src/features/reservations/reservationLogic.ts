@@ -7,12 +7,15 @@ import {
   canCancelReservation,
   canCheckIn,
   canCheckOut,
+  checkInWindow,
   decimalToCents,
+  formatDateBR,
   multiplyCents,
   nightsBetween,
   parseHotelDate,
   RESERVATION_STATUSES,
   sumCents,
+  todayISO,
   type Cents,
   type ReservationStatus,
 } from '@hotel/domain';
@@ -36,6 +39,17 @@ export interface StayQuoteLine {
 export type StayQuote =
   | { ok: true; nights: number; lines: StayQuoteLine[]; totalCents: Cents }
   | { ok: false; reason: string };
+
+/**
+ * Mensagem para o campo "Entrada" quando a data já passou, ou `null`. O `min` do campo não basta:
+ * digitada à mão, a data passada listava quartos e somava as diárias, e só o "Confirmar reserva"
+ * recusava (QA de 24/11, 🟢-5). Mesma regra do servidor (entrada no passado → 422), na hora.
+ */
+export function pastCheckInError(checkIn: string, today: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(checkIn) || checkIn >= today) return null;
+  const [y, m, d] = checkIn.split('-');
+  return `A entrada (${d}/${m}/${y}) já passou. Escolha hoje ou uma data futura.`;
+}
 
 /** Noites entre as datas, ou null se alguma não for yyyy-MM-dd válida. */
 export function safeNights(checkIn: string, checkOut: string): number | null {
@@ -112,18 +126,43 @@ function action(allowed: boolean, blocked: string | undefined): ActionState {
   return allowed ? { enabled: true } : { enabled: false, reason: blocked ?? UNKNOWN_STATUS };
 }
 
+export interface StayDates {
+  check_in_date?: string | null;
+  check_out_date?: string | null;
+}
+
+// Status permite, mas as datas não (regra de 15/11/2026): o servidor responderia 422.
+function checkInByDates(stay: StayDates | undefined, today: string): ActionState {
+  if (!stay?.check_in_date || !stay.check_out_date) return { enabled: true };
+  const window = checkInWindow(stay.check_in_date, stay.check_out_date, today);
+  if (window === 'TOO_EARLY') {
+    return { enabled: false, reason: `Check-in só a partir de ${formatDateBR(stay.check_in_date)}.` };
+  }
+  if (window === 'EXPIRED') {
+    const saida = stay.check_out_date === today ? 'a saída é hoje' : `a saída era ${formatDateBR(stay.check_out_date)}`;
+    return { enabled: false, reason: `Reserva vencida: ${saida}. Cancele a reserva em vez de fazer o check-in.` };
+  }
+  return { enabled: true };
+}
+
 /**
  * Quais ações a recepção pode fazer agora. A decisão vem da allowlist de @hotel/domain
- * (fail-safe: status desconhecido desabilita tudo); este arquivo só acrescenta o motivo.
+ * (fail-safe: status desconhecido desabilita tudo) e, no check-in, da janela de datas;
+ * este arquivo só acrescenta o motivo. `stay` traz as datas da reserva.
  */
-export function reservationActions(status: string | undefined): ReservationActions {
+export function reservationActions(
+  status: string | undefined,
+  stay?: StayDates,
+  today: string = todayISO(),
+): ReservationActions {
   const known = isReservationStatus(status) ? status : undefined;
   if (!known) {
     const off = { enabled: false, reason: UNKNOWN_STATUS };
     return { checkIn: off, checkOut: off, cancel: off };
   }
+  const byStatus = action(canCheckIn(known), CHECK_IN_BLOCKED[known]);
   return {
-    checkIn: action(canCheckIn(known), CHECK_IN_BLOCKED[known]),
+    checkIn: byStatus.enabled ? checkInByDates(stay, today) : byStatus,
     checkOut: action(canCheckOut(known), CHECK_OUT_BLOCKED[known]),
     cancel: action(canCancelReservation(known), CANCEL_BLOCKED[known]),
   };
@@ -141,7 +180,25 @@ export interface BillLike {
   check_out_date?: string;
   room_total?: number;
   balance_due?: number;
-  consumptions?: { id?: string; description?: string; amount?: number; consumed_at?: string }[];
+  consumptions?: {
+    id?: string;
+    description?: string;
+    /** Unidades lançadas (QA 24/11). Ausente em resposta de servidor antigo: vale 1. */
+    quantity?: number;
+    unit_price?: number;
+    amount?: number;
+    consumed_at?: string;
+  }[];
+  /** Consumos estornados (CA-05.2.j). `deleted_by` nulo = sem registro confiável de quem autorizou. */
+  voided_consumptions?: {
+    id?: string;
+    description?: string;
+    quantity?: number;
+    unit_price?: number;
+    amount?: number;
+    consumed_at?: string;
+    deleted_by?: { name?: string } | null;
+  }[];
   payments?: {
     id?: string;
     amount?: number;
@@ -156,6 +213,17 @@ export interface BillLike {
 
 export type TimelineKind = 'lodging' | 'consumption' | 'payment';
 
+/**
+ * Rótulo do consumo na conta e no comprovante: "3 × Caipirinha" quando há mais de uma unidade.
+ * Sem a quantidade, 3 caipirinhas de R$ 22,00 apareciam como "Caipirinha R$ 66,00", e o hóspede
+ * lia uma caipirinha de R$ 66,00 (QA de 24/11, 🟡-1). Uma unidade, ou servidor antigo sem
+ * `quantity`, fica só com o nome, como antes. Mesmo "×" da comanda do garçom.
+ */
+export function consumptionLabel(c: { description?: string; quantity?: number }): string {
+  const name = c.description || 'Consumo';
+  return c.quantity && c.quantity > 1 ? `${c.quantity} × ${name}` : name;
+}
+
 export interface TimelineEntry {
   key: string;
   kind: TimelineKind;
@@ -166,7 +234,10 @@ export interface TimelineEntry {
   label: string;
   /** Débito positivo (diária, consumo); crédito negativo (pagamento). */
   amountCents: Cents;
-  /** Pagamento que ainda não conta no saldo (PIX pendente, falho, expirado). */
+  /**
+   * Linha que não conta no saldo nem em cobranças: pagamento não confirmado (PIX pendente, falho,
+   * expirado), pagamento estornado e consumo estornado.
+   */
   notCounted: boolean;
   /**
    * Pagamento PENDING: ainda pode entrar e soma em "aguardando". EXPIRED e FAILED não abatem
@@ -174,13 +245,14 @@ export interface TimelineEntry {
    */
   awaiting: boolean;
   /**
-   * Pagamento estornado (VOIDED, T-06.13): lançamento feito por engano e anulado pela gerência.
-   * Não abate nem soma; a tela mostra riscado, com o motivo, para não parecer pagamento.
+   * Lançamento estornado pela gerência: pagamento VOIDED (T-06.13), com o motivo, ou consumo
+   * excluído (CA-05.2.j), com quem autorizou. Não abate nem soma; a tela mostra riscado.
    */
   voided: boolean;
   /**
    * Linha que compõe o saldo apresentado ao hóspede: diárias, consumos, pagamentos PAID e PIX
-   * ainda PENDING. EXPIRED, FAILED e VOIDED ficam de fora do comprovante (ver receiptEntries).
+   * ainda PENDING. EXPIRED, FAILED, VOIDED e consumo estornado ficam de fora do comprovante (ver
+   * receiptEntries).
    */
   onReceipt: boolean;
   /** Saldo depois desta linha — só o que conta entra. */
@@ -206,7 +278,7 @@ export const PAYMENT_METHOD_LABEL: Record<string, string> = {
   CARTAO_CREDITO: 'Cartão de crédito',
   CARTAO_DEBITO: 'Cartão de débito',
   DINHEIRO: 'Dinheiro',
-  // Linha antiga: `method` era TEXT livre e o seed usa 'CARTAO'.
+  // Linha antiga: `method` era TEXT livre e o seed gravava 'CARTAO' até 25/11.
   CARTAO: 'Cartão',
 };
 
@@ -236,6 +308,7 @@ export function splitLodging(totalCents: Cents, nights: number): Cents[] {
 /**
  * Conta da reserva como linha do tempo: diárias (uma por noite), consumos e pagamentos em
  * ordem cronológica, com o saldo correndo. Só pagamento PAID abate — igual ao GetBillController.
+ * Consumo estornado aparece para a equipe, mas não entra em cobranças nem no saldo (CA-05.2.j).
  */
 export function buildBillTimeline(bill: BillLike): BillTimeline {
   const raw: Omit<TimelineEntry, 'balanceCents'>[] = [];
@@ -266,12 +339,32 @@ export function buildBillTimeline(bill: BillLike): BillTimeline {
       kind: 'consumption',
       at: c.consumed_at ? new Date(c.consumed_at) : null,
       dateOnly: false,
-      label: c.description || 'Consumo',
+      label: consumptionLabel(c),
       amountCents: cents(c.amount),
       notCounted: false,
       awaiting: false,
       voided: false,
       onReceipt: true,
+    });
+  }
+
+  // Fica na data em que foi lançado, onde a equipe procuraria o consumo. Fora do saldo e do
+  // comprovante, como o pagamento estornado.
+  for (const c of bill.voided_consumptions ?? []) {
+    // Nome em branco é tão sem registro quanto nome ausente, como o motivo do pagamento estornado.
+    const who = c.deleted_by?.name?.trim();
+    const note = who ? `estornado por ${who}` : 'estornado, sem registro de quem autorizou';
+    raw.push({
+      key: `voided-consumption-${c.id}`,
+      kind: 'consumption',
+      at: c.consumed_at ? new Date(c.consumed_at) : null,
+      dateOnly: false,
+      label: `${consumptionLabel(c)} (${note})`,
+      amountCents: cents(c.amount),
+      notCounted: true,
+      awaiting: false,
+      voided: true,
+      onReceipt: false,
     });
   }
 
@@ -312,7 +405,7 @@ export function buildBillTimeline(bill: BillLike): BillTimeline {
     if (e.kind === 'payment') {
       if (e.awaiting) pending += -e.amountCents;
       else if (!e.notCounted) paid += -e.amountCents;
-    } else {
+    } else if (!e.notCounted) {
       charges += e.amountCents;
     }
     if (!e.notCounted) balance += e.amountCents;
@@ -415,4 +508,41 @@ export function guestDraftFromTerm(term: string): GuestDraft {
   if (CPF_MASK.test(t) && !t.includes('(')) return { ...draft, cpf: t };
   if (digits.length >= 8 && digits.length >= t.replace(/\s/g, '').length - 4) return { ...draft, phone: t };
   return { ...draft, full_name: t };
+}
+
+/** As abas do detalhe da reserva, na ordem da tela. */
+export const RESERVATION_TABS = ['resumo', 'conta'] as const;
+export type ReservationTab = (typeof RESERVATION_TABS)[number];
+
+/**
+ * Aba seguinte pelo teclado, no padrão de abas da W3C (decisão de 15/11, SPEC-08 §9): setas andam em
+ * círculo, Home vai para a primeira, End para a última. Outra tecla devolve null e não troca nada.
+ */
+export function nextTab(current: ReservationTab, key: string): ReservationTab | null {
+  const n = RESERVATION_TABS.length;
+  const i = RESERVATION_TABS.indexOf(current);
+  const alvo =
+    key === 'ArrowRight' ? (i + 1) % n
+    : key === 'ArrowLeft' ? (i - 1 + n) % n
+    : key === 'Home' ? 0
+    : key === 'End' ? n - 1
+    : -1;
+  return RESERVATION_TABS[alvo] ?? null;
+}
+
+/**
+ * Ação principal da reserva (T-08.3, GUIA_UI_CORPORATIVA regra 1): a que é possível agora — check-in,
+ * senão check-out. Ela vai para o cabeçalho em primary; as demais ficam secundárias, com o motivo.
+ * Cancelar nunca é a principal, mesmo quando é a única ação possível (SPEC-08 §5).
+ */
+export function primaryAction(
+  actions: ReservationActions,
+  { paymentDue = false }: { paymentDue?: boolean } = {},
+): 'check-in' | 'check-out' | null {
+  if (actions.checkIn.enabled) return 'check-in';
+  // Com saldo a receber, a ação do balcão é o pagamento (o PaymentForm da aba Conta): o check-out
+  // desce para secondary e volta a principal quando o saldo zera — paga, depois sai (decisão do
+  // Sirlande de 16/11, repasse do qa-explorador; CA-08.e).
+  if (actions.checkOut.enabled && !paymentDue) return 'check-out';
+  return null;
 }

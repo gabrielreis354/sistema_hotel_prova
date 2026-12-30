@@ -18,6 +18,7 @@ import { createCategory, createRoom, createGuest, createReservation } from './he
 import AccountModel from '../app/Models/AccountModel.js';
 import { toCents } from '../app/utils/calculateStayTotal.js';
 import { checkInWithoutAccount } from './helpers/legacyStay.js';
+import { stayFromToday } from './helpers/stayDates.js';
 
 const app = createApp();
 const auth = (token) => ({ Authorization: `Bearer ${token}` });
@@ -32,13 +33,9 @@ const newRoom = async (category = standard) => {
     return createRoom(app, jwt, category.id, { number: String(roomNumber) });
 };
 
-let month = 0;
-const nextDates = (nights) => {
-    month += 1;
-    const m = String((month % 12) + 1).padStart(2, '0');
-    const year = 2040 + Math.floor(month / 12);
-    return { check_in_date: `${year}-${m}-01`, check_out_date: `${year}-${m}-${String(1 + nights).padStart(2, '0')}` };
-};
+// Estadia a partir de hoje: o check-in só abre dentro do período (regra de 15/11/2026).
+// Cada reserva usa quartos novos (newRoom), então as datas iguais não colidem no EXCLUDE.
+const nextDates = (nights) => stayFromToday(nights);
 
 const openAccount = async (body) => {
     const res = await request(app).post('/accounts').set(auth(jwt)).send(body);
@@ -121,11 +118,14 @@ describe('Contrato de resposta (CA-04.5.b)', () => {
         const reservation = await createReservation(app, jwt, guest.id, room.id, nextDates(2));
         const body = await reservationBill(reservation.id);
 
+        // Os campos de antes continuam todos, com os mesmos tipos. Único acréscimo:
+        // voided_consumptions (M5-c, CA-05.2.j, D-69) — histórico que não soma em nada.
         expect(Object.keys(body).sort()).toEqual([
             'balance_due', 'check_in_date', 'check_out_date', 'consumptions', 'consumptions_total',
             'fully_paid', 'grand_total', 'guest', 'payments', 'reservation_id', 'room_total',
-            'status', 'total_paid', 'total_pending'
+            'status', 'total_paid', 'total_pending', 'voided_consumptions'
         ]);
+        expect(body.voided_consumptions).toEqual([]);
         for (const field of ['room_total', 'consumptions_total', 'grand_total', 'total_paid', 'total_pending', 'balance_due']) {
             expect(typeof body[field]).toBe('number');
         }
@@ -190,6 +190,17 @@ describe('Bill da reserva = soma das contas (CA-04.5.a)', () => {
         });
         // A lista de consumos traz os itens faturáveis de todas as contas, e só eles.
         expect(body.consumptions.map((c) => c.description).sort()).toEqual(['Vinho', 'Água']);
+    });
+
+    it('cada consumo diz a quantidade e o unitário, além do total da linha (QA 24/11, 🟡-1)', async () => {
+        // Sem a quantidade, "3 × Água a 5,50" aparecia na conta como "Água R$ 16,50", e o
+        // hóspede lia uma água de R$ 16,50. Só acrescenta campos: description e amount ficam.
+        const { reservation, b } = await splitStay();
+        await addItem(b.id, { description: 'Água', quantity: 3, unit_price: '5.50' });
+        const body = await reservationBill(reservation.id);
+        expect(body.consumptions).toHaveLength(1);
+        expect(body.consumptions[0]).toMatchObject({ description: 'Água', quantity: 3, unit_price: 5.5, amount: 16.5 });
+        expect(typeof body.consumptions[0].unit_price).toBe('number');
     });
 
     it('pagamento a maior: soma dos saldos negativa = balance_due negativo', async () => {

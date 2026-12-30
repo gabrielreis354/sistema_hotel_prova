@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import PixProvider from './PixProvider.js';
 import { PixProviderUnavailableError, InvalidWebhookSignatureError } from './errors.js';
 import { CHARGE_STATUS } from './chargeStatus.js';
+import { todayInHotel } from '../../utils/hotelTimezone.js';
 
 const SANDBOX_BASE_URL = 'https://api-sandbox.asaas.com/v3';
 const SANDBOX_HOST = 'api-sandbox.asaas.com';
@@ -57,11 +58,6 @@ export function getAsaasConfig() {
     }
 
     return { apiKey, baseUrl };
-}
-
-// Data de hoje no fuso do Brasil (YYYY-MM-DD) — o dueDate do Asaas é uma data, não um instante.
-function todayInBrazil() {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 }
 
 // expirationDate do QR vem como "YYYY-MM-DD HH:mm:ss" (horário de Brasília, sem fuso).
@@ -124,7 +120,7 @@ export default class AsaasPixProvider extends PixProvider {
         return response.json();
     }
 
-    async createCharge({ amount, description, externalId, payerName, payerEmail, payerCpf }) {
+    async createCharge({ amount, description, externalId, expiresInMinutes = 30, payerName, payerEmail, payerCpf }) {
         if (!payerCpf) {
             // O controller já valida antes (requiresPayerCpf); isto é a defesa do contrato.
             throw new PixProviderUnavailableError('Asaas exige o CPF do pagador');
@@ -151,7 +147,7 @@ export default class AsaasPixProvider extends PixProvider {
                 customer: customer.id,
                 billingType: 'PIX',
                 value: Number(amount),
-                dueDate: todayInBrazil(),
+                dueDate: todayInHotel(), // o dueDate do Asaas é uma data, não um instante
                 description,
                 externalReference: String(externalId)
             }
@@ -160,18 +156,55 @@ export default class AsaasPixProvider extends PixProvider {
             throw new PixProviderUnavailableError('Asaas não retornou a cobrança');
         }
 
-        const qr = await this.#request(`/payments/${encodeURIComponent(payment.id)}/pixQrCode`);
-        if (!qr?.payload) {
-            // A cobrança já existe no Asaas sem reserva gravada: o id vai no log para reconciliar.
-            console.error('AsaasPixProvider.createCharge: cobrança sem QR Code — órfã no Asaas', payment.id);
-            throw new PixProviderUnavailableError('Asaas não retornou o QR Code PIX');
+        let qr;
+        try {
+            qr = await this.#request(`/payments/${encodeURIComponent(payment.id)}/pixQrCode`);
+            if (!qr?.payload) {
+                throw new PixProviderUnavailableError('Asaas não retornou o QR Code PIX');
+            }
+        } catch (error) {
+            // A cobrança já existe no Asaas e a reserva não vai ser gravada (o controller responde
+            // 503). Sem cancelar, ela fica aberta no PSP sem reserva (22/11, repasse de 24/11).
+            await this.#cancelOrphanCharge(payment.id);
+            throw error;
         }
+
+        // O QR do Asaas vale muito mais que o prazo do contrato (no teste real, 1 ano). O hóspede
+        // recebe o prazo do contrato, como no Mercado Pago; se o Asaas vencer antes, vale o dele.
+        // Quem impede o pagamento tardio de reserva cancelada é o cancelCharge (🟡-1 de 16/10).
+        // ATENÇÃO: o QR segue pagável depois desta data. Um futuro job de expiração precisa
+        // chamar cancelCharge antes de marcar EXPIRED, senão o webhook ignora o pagamento.
+        const contractExpiration = new Date(Date.now() + expiresInMinutes * 60 * 1000);
+        const asaasExpiration = parseAsaasDate(qr.expirationDate);
+        const expiration = asaasExpiration && asaasExpiration < contractExpiration ? asaasExpiration : contractExpiration;
 
         return {
             providerChargeId: String(payment.id),
             qrCode: qr.payload,
-            expiration: parseAsaasDate(qr.expirationDate)
+            expiration
         };
+    }
+
+    // Melhor esforço: nunca lança, para não trocar o erro do QR pelo do cancelamento. O id vai
+    // no log nos dois casos, para reconciliar no painel do Asaas se o DELETE não passou.
+    async #cancelOrphanCharge(paymentId) {
+        try {
+            const { cancelled } = await this.cancelCharge(paymentId);
+            if (cancelled) {
+                console.error('AsaasPixProvider.createCharge: cobrança sem QR Code cancelada no Asaas', paymentId);
+                return;
+            }
+        } catch {
+            // o #request já logou status e rota
+        }
+        console.error('AsaasPixProvider.createCharge: cobrança sem QR Code — órfã no Asaas, cancelamento falhou', paymentId);
+    }
+
+    // DELETE /payments/{id}: o Asaas remove a cobrança e o QR deixa de ser pagável. Cobrança já
+    // paga não é removida (resposta não-2xx → PixProviderUnavailableError, via #request).
+    async cancelCharge(providerChargeId) {
+        const result = await this.#request(`/payments/${encodeURIComponent(providerChargeId)}`, { method: 'DELETE' });
+        return { cancelled: result?.deleted === true };
     }
 
     verifyWebhook(request) {

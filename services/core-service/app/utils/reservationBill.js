@@ -1,5 +1,5 @@
 import { reservationLedger } from './accountPayments.js';
-import { reservationConsumptionItems } from './itemAsConsumption.js';
+import { reservationConsumptionItems, reservationVoidedItems } from './itemAsConsumption.js';
 import { toCents } from './calculateStayTotal.js';
 
 // Centavos com sinal: toCents não lê negativo, e um pagamento negativo anterior ao CHECK
@@ -32,6 +32,7 @@ export default async function reservationBill(reservation, transaction) {
     // Em sequência: dentro de uma transação as consultas dividem a mesma conexão.
     const ledger = [...(await reservationLedger(reservation.id, tenantId, transaction)).values()];
     const consumptions = await reservationConsumptionItems(reservation.id, tenantId, transaction);
+    const voided = await reservationVoidedItems(reservation.id, tenantId, transaction);
 
     const sum = (list, pick) => list.reduce((acc, item) => acc + pick(item), 0);
 
@@ -59,8 +60,17 @@ export default async function reservationBill(reservation, transaction) {
         total_pending: toNumber(paidBy('PENDING')),
         balance_due: toNumber(balanceCents),
         fully_paid: balanceCents <= 0,
+        // quantity e unit_price (QA 24/11, 🟡-1): sem eles, "3 × Água a 5,50" aparecia como
+        // "Água 16,50" e o hóspede lia uma água de 16,50. Só acrescentam: amount é o total.
         consumptions: consumptions.map((c) => ({
-            id: c.id, description: c.description, amount: Number(c.total), consumed_at: c.consumed_at
+            id: c.id, description: c.description, quantity: c.quantity, unit_price: Number(c.unit_price),
+            amount: Number(c.total), consumed_at: c.consumed_at
+        })),
+        // Estornados: histórico com quem autorizou (M5-c, CA-05.2.j). Não somam em nada acima.
+        voided_consumptions: voided.map((c) => ({
+            id: c.id, description: c.description, quantity: c.quantity, unit_price: Number(c.unit_price),
+            amount: Number(c.total), consumed_at: c.consumed_at, deleted_at: c.deleted_at,
+            deleted_by: c.deleter ? { id: c.deleter.id, name: c.deleter.name } : null
         })),
         payments: payments.map((p) => ({
             id: p.id, amount: Number(p.amount), method: p.method,

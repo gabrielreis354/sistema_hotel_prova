@@ -5,7 +5,9 @@ import { resolveTenantBySubdomain } from '../../utils/resolveTenantBySubdomain.j
 import { checkReservationConflict, isRoomOccupiedError, ROOM_OCCUPIED_MESSAGE } from '../../utils/checkReservationConflict.js';
 import { calculateStayTotal, countNights, toCents, fromCents } from '../../utils/calculateStayTotal.js';
 import { onlyDigits } from '../../utils/onlyDigits.js';
-import getPixProvider from '../../services/pix/index.js';
+import { digitsOf } from '../../utils/digitsOf.js';
+import { isValidCpf } from '../../utils/isValidCpf.js';
+import getPixProvider, { getPixProviderKey } from '../../services/pix/index.js';
 import { PixProviderUnavailableError } from '../../services/pix/errors.js';
 import RoomModel from '../../Models/RoomModel.js';
 import RoomCategoryModel from '../../Models/RoomCategoryModel.js';
@@ -14,6 +16,9 @@ import ReservationModel from '../../Models/ReservationModel.js';
 import PaymentModel from '../../Models/PaymentModel.js';
 import uniqueConstraintConflict from '../../utils/uniqueConstraintConflict.js';
 import findInTenant from '../../utils/findInTenant.js';
+import { logError } from '../../utils/logError.js';
+import { publicStayDatesError } from '../../utils/publicStayDates.js';
+import isUuid from '../../utils/isUuid.js';
 
 const NO_AVAILABILITY = 'Sem disponibilidade na categoria para o período';
 
@@ -45,10 +50,14 @@ export default async function CreateBookingController(request, response) {
         if (!check_out)   errors.push('check_out obrigatório (YYYY-MM-DD)');
         if (!guest?.full_name) errors.push('guest.full_name obrigatório');
         if (!guest?.email && !guest?.phone) errors.push('informe ao menos guest.email ou guest.phone');
+        // CPF opcional, mas válido quando vem (QA 24/11, 🟡-4): a mesma regra do balcão
+        // (SPEC-11), qualquer que seja o provider. Antes só o Asaas validava.
+        if (guest?.cpf && !isValidCpf(guest.cpf)) errors.push('guest.cpf inválido');
         if (errors.length) return response.status(400).json({ errors });
-        if (check_in >= check_out) {
-            return response.status(400).json({ error: 'check_out deve ser posterior a check_in' });
-        }
+        const datesError = publicStayDatesError(check_in, check_out);
+        if (datesError) return response.status(400).json({ error: datesError });
+        // category_id que não é UUID chegava ao Postgres como cast inválido e virava 500.
+        if (!isUuid(category_id)) return response.status(404).json({ error: 'Categoria não encontrada' });
 
         // 2. Categoria válida e pertencente ao tenant
         const category = await RoomCategoryModel.findOne({
@@ -98,6 +107,8 @@ export default async function CreateBookingController(request, response) {
         if (pix.requiresPayerCpf && !(guest.cpf && onlyDigits(guest.cpf))) {
             return response.status(400).json({ errors: ['guest.cpf obrigatório para pagamento PIX'] });
         }
+        // CPF preenchido e malformado já saiu com 400 na validação de entrada, para qualquer
+        // provider: o Asaas não recebe CPF que ele recusaria com 503.
         let charge;
         try {
             charge = await pix.createCharge({
@@ -143,10 +154,20 @@ export default async function CreateBookingController(request, response) {
             // cadastros diferentes, situação normal numa base de hotel — o resultado
             // dependia do plano de execução do Postgres, não determinístico. CPF vem
             // primeiro porque é identidade mais forte (não muda; e-mail muda).
+            //
+            // O CPF é comparado só pelos dígitos (🟡 do qa-redteam de 11/11): a recepção grava
+            // com ou sem máscara, e a string crua dividia o mesmo hóspede em dois cadastros.
+            // O mais antigo vence, para o resultado não depender do plano do Postgres. O índice
+            // idx_guests_tenant_cpf_digits atende a busca: o endpoint é público e sem login.
+            const cpfDigits = onlyDigits(guest.cpf);
             let guestRecord = null;
-            if (guest.cpf) {
+            if (cpfDigits) {
                 guestRecord = await GuestModel.findOne({
-                    where: { tenant_id: tenant.id, cpf: guest.cpf },
+                    where: {
+                        tenant_id: tenant.id,
+                        [Op.and]: [sequelize.where(digitsOf('cpf'), cpfDigits)]
+                    },
+                    order: [['created_at', 'ASC']],
                     transaction
                 });
             }
@@ -162,7 +183,7 @@ export default async function CreateBookingController(request, response) {
                     full_name: guest.full_name,
                     email: guest.email ?? null,
                     phone: guest.phone ?? null,
-                    cpf: guest.cpf ?? null
+                    cpf: cpfDigits
                 }, { transaction });
             }
 
@@ -189,7 +210,7 @@ export default async function CreateBookingController(request, response) {
                 method: 'PIX',
                 status: 'PENDING',
                 kind: 'DEPOSIT',
-                provider: process.env.PIX_PROVIDER || 'fake',
+                provider: getPixProviderKey(),
                 provider_charge_id: charge.providerChargeId,
                 pix_qr_code: charge.qrCode,
                 pix_expiration: charge.expiration,
@@ -242,7 +263,7 @@ export default async function CreateBookingController(request, response) {
         // recusou a segunda (EXCLUDE). O hóspede tenta de novo — não é erro do servidor.
         if (isRoomOccupiedError(error)) return response.status(409).json({ error: ROOM_OCCUPIED_MESSAGE });
 
-        console.error('CreateBookingController:', error.message);
+        logError('CreateBookingController', error);
         return response.status(500).json({ error: 'Erro interno do servidor' });
     }
 }

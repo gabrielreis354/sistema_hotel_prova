@@ -8,7 +8,9 @@
 > **Regra zero:** o estado do git manda. Se este painel disser uma coisa e o `git log` disser
 > outra, o git vence — e você corrige o painel.
 
-**Última atualização:** 03/11/2026, pelo orquestrador (sessão do Gabriel). Organizado **por meta (M1 a M10)**, como foi aceito na resposta ao parecer do Sirlande de 28/10.
+**Plano de fechamento (15/11):** [`docs/PLANO_FECHAMENTO_MVP_15NOV2026.md`](PLANO_FECHAMENTO_MVP_15NOV2026.md) — o que falta até 10/12, quem faz e como conferir, sem depender de outros documentos.
+
+**Última atualização:** 22/11/2026, com o estado do git (bloco abaixo). Antes: 15/11/2026 (divisão do fechamento). Antes: 14/11/2026, pelo orquestrador (sessão do Gabriel), depois do primeiro ensaio de ponta a ponta (`docs/qa/ensaio_roteiro_14112026.md`). Organizado **por meta (M1 a M10)**, como foi aceito na resposta ao parecer do Sirlande de 28/10.
 
 ---
 
@@ -67,20 +69,20 @@ Leitura de referência quando a tarefa pedir: `CLAUDE.md`, `docs/CODING_STANDARD
 > Antes de assumir uma meta, confira se a branch ainda está ativa:
 > `git log -1 --format="%ad %s" --date=relative origin/<branch>`.
 
-| Meta | O quê (passo do roteiro) | Dono | Data | Situação em 03/11 | Branch / PR |
+| Meta | O quê (passo do roteiro) | Dono | Data | Situação (03/11, atualizada em 22/11) | Branch / PR |
 |---|---|---|---|---|---|
 | M1 | Quartos e categorias | Gabriel | 30/10 | ✅ Na `develop` em 03/11 | #106 (`e4c9ae3`) |
 | M2 | Reservas, check-in e check-out, walk-in | Gabriel | 30/10 | ✅ Na `develop` em 03/11 | #108 (`cb04f85`) |
-| M3 | Comanda P2 | Sirlande | 17/11 | Sirlande informa | — |
-| M4 | Painel Hoje (T-05.3) | Gabriel | 10/11 | 🔲 Começa agora. Inclui a barra inferior do celular com 7 itens | prompt §8.2 |
+| M3 | Comanda P2 | Sirlande | 20/11 | ✅ Fechada até 22/11: acabamentos, quantidade, aviso de sem conexão e duplo toque em "Abrir mesa". Falta conferir a quantidade num iPhone de verdade (Gabriel) | #165 · #182 · #183 · #185 · #197 |
+| M4 | Painel Hoje (T-05.3) | Gabriel | 10/11 | ✅ Na `develop` em 09/11. Confirmação antes de check-in e de liberar quarto em 11/11 (#140) | #125 · #140 |
 | M5-a | Conta em linha do tempo | Gabriel | 30/10 | ✅ Na `develop`, junto com a M2 | #108 |
-| M5-b | Pagamento no check-out | Sirlande | 07/11 | Sirlande informa; o Gabriel revisa a tela antes de 07/11 | — |
-| M5-c | Estorno (backend) | Sirlande | 10/11 | Sirlande informa | — |
-| M6 | PIX | Weslley | 17/11 | Compose com o Asaas e SPEC-03 entraram em 31/10 | — |
+| M5-b | Pagamento no check-out | Sirlande | 07/11 | ✅ Na `develop` em 09/11 (#124). Correções de 09 e 11/11 revisadas pelo Gabriel e aprovadas pelo qa-redteam (`redteam_m5b-pagamento-sem-rede_14nov2026.md`); na `develop` em 14/11 | #124 · #132 · #141 |
+| M5-c | Estorno (backend e tela) | Sirlande (backend), Gabriel (tela) | 10/11 | ✅ Backend em 09/11 (#123); tela em 11/11 (#138) | #123 · #138 |
+| M6 | PIX | Weslley | 17/11 | ✅ Ressalvas do Asaas na `develop` (#128, #135, #139). Ensaiado no sandbox real em 12/11: cancelamento e webhook confirmando a reserva (#143). Exclusão e walk-in cancelam o sinal (#142, na `develop` em 14/11). Chave de sandbox trocada em 16/11 (Weslley) | #128 · #135 · #139 · #143 · #142 |
 | M7-a | analytics-service (H.2) | Gabriel | 29/10 | ✅ Na `develop` em 31/10 | #105 (`fbe086d`) |
-| M7-b | H.3: indicadores servidos pelo analytics | Gabriel | 14/11 | 🟡 qa-redteam: APROVADO COM RESSALVAS; correção dos 4 🟡 em curso | #109 (rascunho), `feature/analytics-cutover` |
-| M8 | Seed e compose | Sirlande e Weslley | 17/11 | Seed do `start.sh` entrou em 30/10 | — |
-| M9 | Congelamento e ensaio, zero 🔴 aberto | todos | 24/11 | — | — |
+| M7-b | H.3: indicadores servidos pelo analytics | Gabriel | 14/11 | ✅ Na `develop` em 09/11. **🔴 do ensaio de 14/11:** com o `vite.config.ts` do repositório, o PMS chama o core em vez do nginx e os indicadores dão 404. Corrigido no #145 (na `develop`). `/metrics` e passo 8 no Grafana em 22/11 | #109 · #145 · #193 · #200 |
+| M8 | Seed e compose | Sirlande e Weslley | 17/11 | ✅ Seed com as datas do dia (#177) e CPFs válidos (#196); 1º `up` a frio (#148); MinIO do fonte (#176). Ensaio técnico a frio em 22/11: sobe na 1ª tentativa | #148 · #176 · #177 · #196 |
+| M9 | Congelamento e ensaio, zero 🔴 aberto | todos | 24/11 | 🟡 SPEC-11 (#202 a #205) e T-06.12 em 22/11; falta o 2º ensaio com o grupo em 24/11 | `docs/qa/ensaio_roteiro_14112026.md` |
 | M10 | Release `develop → main` | Gabriel, com aprovação do Sirlande | 01/12 | Release intermediária aberta em 03/11 | #110 |
 
 **Fora das metas, mas já na `develop`:**
@@ -89,12 +91,16 @@ Leitura de referência quando a tarefa pedir: `CLAUDE.md`, `docs/CODING_STANDARD
 - T-01.5, CI por serviço (Weslley);
 - painel e alertas do RabbitMQ (CA-01.4.f, parcial).
 
-**PRs abertos:**
+**PRs abertos (22/11):** #205 (T-11.1, CPF), #187 (SPEC-10, Sirlande) e #179 (avaliação da banca e SPEC-11). No fork da UniFAAT, o PR #13 leva os Docs 02, 04 e 08 para a entrega de 26/11.
+
+**PRs abertos (15/11, histórico):**
 - **Repositório do hotel:**
-  - #107: retomada, pacote dos documentos e pauta;
-  - #109: H.3, em rascunho;
-  - #110: release.
-- **Repositório UniFAAT:** #32 a #39, os 8 documentos oficiais.
+  - #145 (Gabriel): proxy do Vite leva `/api/analytics` ao nginx (🔴 do ensaio);
+  - #144 (Gabriel): relatório do ensaio de 14/11, este painel e o plano de fechamento;
+  - #146 (Weslley): estimativa de custo AWS no Pricing Calculator;
+  - #133 e #134 (Sirlande): documentação de status e parecer;
+  - #129 (Weslley, de 21/09): rascunho do Doc 08, provavelmente superado pela v1.1.
+- **Repositório UniFAAT:** #32 a #39, os 8 documentos oficiais. O `main` do fork tem as versões vigentes desde 11/11 (PR #8 do fork).
 
 ---
 
@@ -105,12 +111,14 @@ frente → condição de aprovação → produto demonstrável → polimento.
 
 | # | Tarefa | Meta | Trilha | Depende de | Como começar |
 |---|---|---|---|---|---|
-| 1 | H.3: corrigir os 4 🟡 do qa-redteam, verificação estreita e merge | M7-b | Gabriel | `feature/ci-analytics-service` mergeada (🟡-2, Weslley) | `docs/qa/redteam_analytics-cutover-h3_02112026.md` |
-| 2 | **T-05.3**: painel Hoje | M4 | Gabriel | T-05.2 ✅ | Prompt §8.2 |
-| 3 | Revisar a tela de pagamento do Sirlande | M5-b | Gabriel | branch do Sirlande | — |
+| 0 | **🔴 Proxy do Vite apontando para o nginx em `/api/analytics`**, para os indicadores e os alertas funcionarem na demonstração | M7-b, M9 | Gabriel | — | 🔴-1 de `docs/qa/ensaio_roteiro_14112026.md` |
+| 0b | 1º `up` a frio: healthcheck do RabbitMQ ou segundo `up` no roteiro do dia | M8 | Weslley | — | 🟡-1 do ensaio |
+| 1 | ✅ H.3 (#109, 09/11) | M7-b | Gabriel | — | — |
+| 2 | ✅ T-05.3, painel Hoje (#125, 09/11) | M4 | Gabriel | — | — |
+| 3 | ✅ Tela de pagamento do Sirlande revisada e na `develop` (#141 e #132, 14/11) | M5-b | Gabriel | — | — |
 | 4 | Pagamento no check-out e estorno | M5-b, M5-c | Sirlande | T-05.2 ✅ | — |
 | 5 | Comanda P2 | M3 | Sirlande | — | — |
-| 6 | Mergear `feature/ci-analytics-service` e pôr o RabbitMQ no `ci-core-service.yml` | M7-b | Weslley | — | `docs/qa/repasses/para_weslley_02112026.md` |
+| 6 | Mergear `feature/ci-analytics-service` e pôr o RabbitMQ no `ci-core-service.yml` | M7-b | Weslley | — | 🟡 PRs #114 e #115 abertos em 04/11, qa-redteam APROVADO COM RESSALVAS e ressalvas corrigidas; com a H.3, os 28 casos do pipeline rodaram no CI (run 41928725922) |
 | 7 | Revisar a infra da H.3 (nginx e k8s marcados com `[revisão do Weslley]`) | M7-b | Weslley | — | PR #109 |
 | 8 | PIX no roteiro | M6 | Weslley | — | SPEC-03 |
 | 9 | Seed e compose sobem o roteiro inteiro, com o analytics | M8 | Sirlande e Weslley | H.3 | — |
@@ -121,7 +129,7 @@ frente → condição de aprovação → produto demonstrável → polimento.
 **Pendências pós-merge registradas** (pegue quando a sua trilha folgar):
 - **T-05.2, LGPD:** o seletor de hóspede mostra CPF, telefone e e-mail completos. Mascarar o CPF. A busca deve ter `minLength: 3` no backend (🟢-1 e 🟢-3 de `docs/qa/redteam_t052-reservas_delta2_02nov2026.md`).
 - **T-05.2:** trocar o `ReservationStatusBadge` local pelo `StatusBadge` do `@hotel/ui`.
-- **Frontend:** `roomsApi.test.ts` falha às vezes quando o turbo roda tudo em paralelo (3 s sozinho).
+- ✅ **Frontend:** `roomsApi.test.ts` instável em execução paralela. Resolvido em 11/11 (`fix/rooms-api-teste-instavel`): o fetch simulado vai para o `vi.hoisted` e o import deixa de contar no limite do `beforeAll`.
 - **Sirlande:** `GET /rooms/:id` e `GET /room-categories/:id` com id não-UUID respondem 500. Registrar o D-xx do #104 na SPEC-04.
 - **Staging:** rodar a consulta que procura categoria de outro hotel gravada antes do #104.
 
@@ -154,6 +162,7 @@ Pare e remova o container no fim da sessão.
 | 5443 | PG | repasses |
 | 5444 · 3051 | PG · backend | T-05.1 |
 | 5445 · 3052 | PG · backend | T-05.2 |
+| 5464 · 3053 · 5253 | PG · backend · Vite | T-05.3 |
 | **5446 em diante · 3053 em diante** | livres | próxima frente |
 
 **Arquivos onde as frentes se esbarram:**
@@ -188,7 +197,7 @@ AWS/Terraform (regra absoluta de free-tier; nuvem é do 5º semestre).
 | 02 Requisitos | v1.4 | #32 | reentrega |
 | 03 DFD | v1.3 | #33 | reentrega (revisão do grupo sobre a v1.2 do Sirlande) |
 | 04 MER | v1.4 | #39 | revisão (conferida coluna a coluna contra o schema) |
-| 05 Arquitetura em nuvem | v1.2 | #34 | entrega nova (1× `t3.small`, plano de créditos; a auditoria de 19/10 foi aplicada) |
+| 05 Arquitetura em nuvem | v1.2 | #34 | entrega nova (1× `t3.small`, plano de créditos; a auditoria de 19/10 foi aplicada). **v1.4 (14/11):** §6.5 com a estimativa no AWS Pricing Calculator, US$ 14,21/mês no cenário de 120 h, em revisão no PR #9 do fork; resumo em `docs/infra/ARQ_INFRA.md` |
 | 06 C4 Model | v1.2 | #35 | entrega nova |
 | 07 ADR | v1.1 | #36 | entrega nova (11 ADRs, ADR-004 revista) |
 | 08 Sprints | v1.1 | #37 | entrega nova. Atualizar a nota "a confirmar até 04/11" depois do encontro de 03/11, na mesma branch |

@@ -101,7 +101,7 @@ report_error "tenant_id lido do body/query/params" \
 # 4. Ordem de rotas — /:param declarado antes de rota literal captura a literal
 # ─────────────────────────────────────────────────────────────────────────────
 route_issues=""
-for f in $CORE/routes/apis/*.js; do
+for f in $CORE/routes/apis/*.js $ANALYTICS/routes/*.js; do
     [ -f "$f" ] || continue
     unset seen_param 2>/dev/null || true
     declare -A seen_param=()
@@ -142,6 +142,28 @@ report_warn "Log com objeto de requisição" \
     "$hits"
 
 # ─────────────────────────────────────────────────────────────────────────────
+# 5b. LGPD — erro cru no log (SPEC-06, T-06.12, CA-06.12.d)
+#
+# O erro do Sequelize carrega sql, parameters e parent.detail com o CPF, o nome e o
+# e-mail do hóspede, e a message do erro de conversão de tipo (classe 22) traz o valor
+# enviado. Log de erro passa pelo logError (app/utils/logError.js). Barra, em qualquer
+# console.* do core: o erro como argumento (nomes e, ex, err*, *Error, cause, inclusive
+# dentro de { }), os campos crus (.parent, .original, .errors, .sql, .parameters) e, nos
+# controllers, o error.message (que vem do banco). É uma rede, não prova: a chamada
+# quebrada em várias linhas só é pega na 1ª linha (qa-redteam de 22/11, 🟡-2).
+# ─────────────────────────────────────────────────────────────────────────────
+ERRVAR='(e|ex|err[A-Za-z0-9_]*|[A-Za-z_]*[Ee]rror|cause)'
+CONSOLE='console\.(log|info|warn|error|debug)\('
+hits=$( {
+    grep -rnE "${CONSOLE}(.*[,{])?[[:space:]]*${ERRVAR}[[:space:]]*[,)}]" "$CORE/app" --include='*.js' 2>/dev/null
+    grep -rnE "${CONSOLE}.*\.(parent|original|errors|sql|parameters)\b" "$CORE/app" --include='*.js' 2>/dev/null
+    grep -rnE "${CONSOLE}.*\b${ERRVAR}\.message\b" "$CORE/app/Controllers" --include='*.js' 2>/dev/null
+} | grep -v 'app/utils/logError.js' | strip_comments | sort -u)
+report_error "Erro cru no log do core" \
+    "LGPD art. 46 — o erro do Sequelize leva o dado do hóspede (sql, parameters, a message da classe 22). Use logError(rótulo, error)" \
+    "$hits"
+
+# ─────────────────────────────────────────────────────────────────────────────
 # 6. LGPD — include sem attributes devolve o model inteiro.
 #
 # Só alerta para models que carregam dado pessoal ou segredo. Incluir
@@ -171,6 +193,24 @@ done
 report_warn "Router sem entrada no Swagger" \
     "O cliente tipado do frontend é gerado do OpenAPI — endpoint fora do Swagger não existe para o frontend" \
     "$(printf '%s' "$missing_swagger")"
+
+# 7b. Rota do analytics-service sem OpenAPI (T-01.4/H.3). O dump do api-client junta
+# services/analytics-service/config/openapi.js ao swagger do core: rota de /analytics fora
+# dele não existe para o frontend. /health é a saúde autenticada da H.2, fora do cliente.
+missing_openapi=""
+if [ -f "$ANALYTICS/routes/router.js" ]; then
+    rotas=$(grep -oE "analyticsRouter\.(get|post|put|patch|delete)\([[:space:]]*'[^']+'" "$ANALYTICS/routes/router.js" \
+            | sed -E "s/.*'([^']+)'$/\1/")
+    while IFS= read -r rota; do
+        [ -z "$rota" ] || [ "$rota" = "/health" ] && continue
+        if ! grep -qF -- "'/analytics$rota'" "$ANALYTICS/config/openapi.js" 2>/dev/null; then
+            missing_openapi+="$ANALYTICS/routes/router.js: /analytics$rota não aparece em $ANALYTICS/config/openapi.js"$'\n'
+        fi
+    done <<< "$rotas"
+fi
+report_warn "Rota do analytics sem entrada no OpenAPI" \
+    "O cliente tipado do frontend junta o OpenAPI do analytics ao do core — rota fora dele não existe para o frontend" \
+    "$(printf '%s' "$missing_openapi")"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 8. Model paranoid com unique TOTAL — queima o valor do campo para sempre
@@ -325,8 +365,14 @@ fi
 # barreira entre a internet e o MinIO (RNF-023: só GET de PDF por URL pré-assinada pelo
 # usuário de leitura). Uma cópia afrouxada sem a outra reabriria o acesso em um dos ambientes.
 # Compara as diretivas, ignorando comentários, linhas vazias e indentação.
+# [revisão do Weslley] Única diferença aceita (🟡-3 da H.3): o DNS de cada ambiente — `resolver` e
+# `set $analytics_upstream` (Docker: 127.0.0.11 e nome curto; k8s: kube-dns e FQDN do Service), e só
+# com o marcador `# qa-allow: nginx-ambiente` no fim da linha. Qualquer outra diretiva continua igual.
 # ─────────────────────────────────────────────────────────────────────────────
-nginx_diretivas() { sed -E 's/^[[:space:]]+//; /^#/d; /^$/d'; }
+nginx_diretivas() {
+    sed -E 's/^[[:space:]]+//; /^#/d; /^$/d' \
+        | grep -vE '^(resolver|set \$analytics_upstream) [^;]+; +# qa-allow: nginx-ambiente$' || true
+}
 if [ -f docker/nginx/default.conf ] && [ -f infra/k8s/nginx.yaml ]; then
     k8s_conf=$(awk '/^  default\.conf: \|/{on=1; next} on && /^---/{exit} on' infra/k8s/nginx.yaml | nginx_diretivas)
     compose_conf=$(nginx_diretivas < docker/nginx/default.conf)

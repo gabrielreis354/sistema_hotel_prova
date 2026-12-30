@@ -7,6 +7,7 @@ import { createCategory, createRoom } from './helpers/factories.js';
 import PaymentModel from '../app/Models/PaymentModel.js';
 import ReservationModel from '../app/Models/ReservationModel.js';
 import { resetPixProviderForTests } from '../app/services/pix/index.js';
+import { stayFromToday } from './helpers/stayDates.js';
 
 // Fluxo ponta a ponta com PIX_PROVIDER=asaas: reserva pública → cobrança → webhook → banco.
 // A API do Asaas é MOCKADA (sem rede, sem conta): estes testes provam o comportamento do
@@ -26,6 +27,7 @@ let chargeSeq = 1;
 const asaasCharges = new Map();
 let asaasDown = false;
 let statusGate = null; // (chargeId) => Promise<corpo da cobrança> | undefined
+let deleteGate = null; // (chargeId) => Promise<void> — roda antes de o Asaas responder ao DELETE
 
 const fetchMock = vi.fn(async (url, options = {}) => {
     const json = (body, status = 200) => ({ ok: status < 300, status, json: async () => body });
@@ -41,6 +43,15 @@ const fetchMock = vi.fn(async (url, options = {}) => {
     const qrMatch = url.match(/\/payments\/(pay_\d+)\/pixQrCode$/);
     if (qrMatch) return json({ payload: `00020126-copia-e-cola-${qrMatch[1]}`, encodedImage: 'iVBOR', expirationDate: '2027-12-31 23:59:59' });
     const getMatch = url.match(/\/payments\/(pay_\d+)$/);
+    // Exclusão de cobrança: o Asaas só remove a que ainda não foi paga.
+    if (getMatch && options.method === 'DELETE') {
+        const charge = asaasCharges.get(getMatch[1]);
+        if (!charge) return json({ errors: [{ code: 'not_found' }] }, 404);
+        if (deleteGate) await deleteGate(getMatch[1]);
+        if (charge.status !== 'PENDING') return json({ errors: [{ code: 'invalid_action' }] }, 400);
+        asaasCharges.set(getMatch[1], { ...charge, deleted: true });
+        return json({ deleted: true, id: getMatch[1] });
+    }
     // Consulta controlada pelo teste (corrida entre notificações): devolve a resposta no tempo dele.
     const gated = getMatch && statusGate?.(getMatch[1]);
     if (gated) return json(await gated);
@@ -53,7 +64,7 @@ async function setupHotel(target, name) {
     const cat = await createCategory(app, auth.jwt, { name: 'Standard', capacity: 2, price_per_night: 150 });
     await createRoom(app, auth.jwt, cat.id, { number: '101' });
     await createRoom(app, auth.jwt, cat.id, { number: '102' });
-    Object.assign(target, { subdomain: auth.subdomain, categoryId: cat.id });
+    Object.assign(target, { subdomain: auth.subdomain, categoryId: cat.id, jwt: auth.jwt });
 }
 
 beforeAll(async () => {
@@ -74,6 +85,7 @@ function useAsaas() {
 afterEach(() => {
     asaasDown = false;
     statusGate = null;
+    deleteGate = null;
     fetchMock.mockClear();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -115,6 +127,31 @@ describe('POST /public/:subdomain/bookings — provider Asaas', () => {
         const res = await book(hotelA, '2027-08-01', '2027-08-02', { cpf: undefined });
         expect(res.status).toBe(400);
         expect(res.body.errors).toContain('guest.cpf obrigatório para pagamento PIX');
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('grava no Payment o nome normalizado do provider, não o valor cru do env', async () => {
+        useAsaas();
+        vi.stubEnv('PIX_PROVIDER', ' Asaas ');
+        resetPixProviderForTests();
+        const res = await request(app)
+            .post(`/public/${hotelA.subdomain}/bookings`)
+            .send({
+                category_id: hotelA.categoryId,
+                check_in: '2027-09-10',
+                check_out: '2027-09-11',
+                guests: 1,
+                guest: { full_name: 'Hospede Normalizado', email: `norm_${Date.now()}@example.com`, cpf: CPF }
+            });
+        expect(res.status).toBe(201);
+        const { payment } = await stateOf(res);
+        expect(payment.provider).toBe('asaas');
+    });
+
+    it('CPF malformado devolve 400 e não chama o Asaas (antes virava 503)', async () => {
+        const res = await book(hotelA, '2027-08-01', '2027-08-02', { cpf: '529.982.247-24' });
+        expect(res.status).toBe(400);
+        expect(res.body.errors).toContain('guest.cpf inválido');
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
@@ -304,7 +341,7 @@ describe('POST /webhooks/pix — provider Asaas', () => {
         expect(res.body.status).toBe('ignored');
     });
 
-    it('cobrança desconhecida SEM token continua 401 (o 200 ignored só vale depois da autenticação)', async () => {
+    it('cobrança desconhecida com token inválido continua 401 (o 200 ignored só vale depois da autenticação)', async () => {
         useAsaas();
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const res = await notify('pay_999999', { token: 'token-falso' });
@@ -391,5 +428,202 @@ describe('POST /webhooks/pix — PAID e FAILED simultâneos (repasse 17/10)', ()
         const { payment, reservation } = await stateOf(booking);
         expect(payment.status).toBe('FAILED');
         expect(reservation.status).toBe('PENDING');
+    });
+});
+
+// 🟡-1 do qa-redteam de 16/10: a cobrança do Asaas fica pagável por muito tempo. Sem cancelar
+// no Asaas, o hóspede pagava uma reserva já cancelada e o dinheiro entrava sem quarto.
+describe('PUT /reservations/:id/cancel — cobrança PIX no Asaas', () => {
+    const cancel = (hotel, reservationId) => request(app)
+        .put(`/reservations/${reservationId}/cancel`)
+        .set('Authorization', `Bearer ${hotel.jwt}`);
+    const deleteCalls = () => fetchMock.mock.calls.filter(([, options = {}]) => options.method === 'DELETE');
+
+    it('cancela a cobrança no Asaas e marca o sinal como FAILED', async () => {
+        const booking = await book(hotelA, '2027-10-01', '2027-10-02');
+        const chargeId = booking.body.pix.provider_charge_id;
+
+        const res = await cancel(hotelA, booking.body.reservation.id);
+
+        expect(res.status).toBe(200);
+        expect(res.body.status).toBe('CANCELLED');
+        expect(deleteCalls().map(([url]) => url)).toEqual([`${BASE}/payments/${chargeId}`]);
+        expect(asaasCharges.get(chargeId).deleted).toBe(true);
+        const { payment, reservation } = await stateOf(booking);
+        expect(reservation.status).toBe('CANCELLED');
+        expect(payment.status).toBe('FAILED');
+    });
+
+    it('Asaas fora do ar: a reserva cancela mesmo assim e o sinal fica PENDING, com o id no log', async () => {
+        const booking = await book(hotelA, '2027-10-03', '2027-10-04');
+        const chargeId = booking.body.pix.provider_charge_id;
+        asaasDown = true;
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        const res = await cancel(hotelA, booking.body.reservation.id);
+
+        expect(res.status).toBe(200);
+        expect(res.body.status).toBe('CANCELLED');
+        const { payment } = await stateOf(booking);
+        expect(payment.status).toBe('PENDING');
+        expect(JSON.stringify(errorSpy.mock.calls)).toContain(chargeId);
+    });
+
+    it('Asaas voltou: cancelar de novo responde 422 e cancela a cobrança que ficou PENDING', async () => {
+        const booking = await book(hotelA, '2027-10-13', '2027-10-14');
+        const chargeId = booking.body.pix.provider_charge_id;
+        asaasDown = true;
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        await cancel(hotelA, booking.body.reservation.id);
+        asaasDown = false;
+
+        const res = await cancel(hotelA, booking.body.reservation.id);
+
+        expect(res.status).toBe(422);
+        expect(res.body.error).toBe('Reserva já cancelada');
+        expect(asaasCharges.get(chargeId).deleted).toBe(true);
+        const { payment } = await stateOf(booking);
+        expect(payment.status).toBe('FAILED');
+    });
+
+    it('cobrança já paga no Asaas (webhook ainda não chegou): o Asaas recusa e o sinal fica PENDING', async () => {
+        const booking = await book(hotelA, '2027-10-05', '2027-10-06');
+        const chargeId = booking.body.pix.provider_charge_id;
+        asaasCharges.set(chargeId, { ...asaasCharges.get(chargeId), status: 'RECEIVED' });
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        const res = await cancel(hotelA, booking.body.reservation.id);
+
+        expect(res.status).toBe(200);
+        const { payment, reservation } = await stateOf(booking);
+        expect(reservation.status).toBe('CANCELLED');
+        // O webhook que chegar depois decide (PAID + aviso de dinheiro a devolver).
+        expect(payment.status).toBe('PENDING');
+    });
+
+    it('webhook PAID gravado durante o DELETE não é sobrescrito por FAILED', async () => {
+        const booking = await book(hotelA, '2027-10-07', '2027-10-08');
+        deleteGate = async (chargeId) => {
+            await PaymentModel.unscoped().update({ status: 'PAID', paid_at: new Date() }, { where: { provider_charge_id: chargeId } });
+        };
+
+        const res = await cancel(hotelA, booking.body.reservation.id);
+
+        expect(res.status).toBe(200);
+        const { payment } = await stateOf(booking);
+        expect(payment.status).toBe('PAID');
+    });
+
+    it('sinal criado por outro provider (fake, antes da troca para o Asaas): não chama o Asaas', async () => {
+        vi.stubEnv('PIX_PROVIDER', 'fake');
+        resetPixProviderForTests();
+        const booking = await request(app).post(`/public/${hotelA.subdomain}/bookings`).send({
+            category_id: hotelA.categoryId, check_in: '2027-10-09', check_out: '2027-10-10', guests: 1,
+            guest: { full_name: 'Hospede Fake', email: `fake_${Date.now()}@example.com` }
+        });
+        expect(booking.status).toBe(201);
+        useAsaas();
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+        const res = await cancel(hotelA, booking.body.reservation.id);
+
+        expect(res.status).toBe(200);
+        expect(deleteCalls()).toHaveLength(0);
+        const { payment } = await stateOf(booking);
+        expect(payment.status).toBe('PENDING');
+    });
+
+    it('isolamento: o hotel B não cancela reserva nem cobrança do hotel A', async () => {
+        const booking = await book(hotelA, '2027-10-11', '2027-10-12');
+
+        const res = await cancel(hotelB, booking.body.reservation.id);
+
+        expect(res.status).toBe(404);
+        expect(deleteCalls()).toHaveLength(0);
+        const { payment } = await stateOf(booking);
+        expect(payment.status).toBe('PENDING');
+    });
+});
+
+// 🟡 do qa-redteam de 11/11 (repasse para Gabriel): excluir a reserva tem de cancelar o sinal
+// no PSP, como o cancelamento já faz. Sem isto, o QR seguia pagável e o dinheiro entrava sem
+// reserva nem quarto.
+describe('DELETE /reservations/:id — cobrança PIX no Asaas', () => {
+    const destroy = (hotel, reservationId) => request(app)
+        .delete(`/reservations/${reservationId}`)
+        .set('Authorization', `Bearer ${hotel.jwt}`);
+    const deleteCalls = () => fetchMock.mock.calls.filter(([, options = {}]) => options.method === 'DELETE');
+    const depositOf = (booking) => PaymentModel.unscoped().findOne({ where: { reservation_id: booking.body.reservation.id } });
+
+    it('exclui a reserva, cancela a cobrança no Asaas e marca o sinal como FAILED', async () => {
+        const booking = await book(hotelA, '2027-11-01', '2027-11-02');
+        const chargeId = booking.body.pix.provider_charge_id;
+
+        const res = await destroy(hotelA, booking.body.reservation.id);
+
+        expect(res.status).toBe(204);
+        expect(deleteCalls().map(([url]) => url)).toEqual([`${BASE}/payments/${chargeId}`]);
+        expect(asaasCharges.get(chargeId).deleted).toBe(true);
+        expect((await depositOf(booking)).status).toBe('FAILED');
+        expect(await ReservationModel.findByPk(booking.body.reservation.id)).toBeNull();
+    });
+
+    it('Asaas fora do ar: a reserva é excluída mesmo assim e o sinal fica PENDING, com o id no log', async () => {
+        const booking = await book(hotelA, '2027-11-03', '2027-11-04');
+        const chargeId = booking.body.pix.provider_charge_id;
+        asaasDown = true;
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        const res = await destroy(hotelA, booking.body.reservation.id);
+
+        expect(res.status).toBe(204);
+        expect((await depositOf(booking)).status).toBe('PENDING');
+        expect(JSON.stringify(errorSpy.mock.calls)).toContain(chargeId);
+    });
+
+    it('isolamento: o hotel B não exclui reserva nem cancela cobrança do hotel A', async () => {
+        const booking = await book(hotelA, '2027-11-05', '2027-11-06');
+
+        const res = await destroy(hotelB, booking.body.reservation.id);
+
+        expect(res.status).toBe(404);
+        expect(deleteCalls()).toHaveLength(0);
+        expect((await depositOf(booking)).status).toBe('PENDING');
+    });
+});
+
+// 🟢 do qa-redteam de 11/11: check-in direto de uma reserva online PENDING (walk-in, regra de
+// 24/10). A recepção cobra no balcão; o QR do sinal antigo, se pago depois, cobraria duas vezes.
+// Só o SINAL é cancelado: um QR de outro tipo, gerado pela recepção, continua valendo.
+// Fica por último no arquivo: o check-in ocupa um quarto do hotel A.
+describe('PUT /reservations/:id/check-in — sinal PIX de reserva PENDING', () => {
+    it('cancela o sinal no Asaas depois do check-in e mantém as outras cobranças PIX', async () => {
+        const hoje = stayFromToday(1); // o check-in abaixo só abre dentro do período
+        const booking = await book(hotelA, hoje.check_in_date, hoje.check_out_date);
+        const depositChargeId = booking.body.pix.provider_charge_id;
+        const deposit = await PaymentModel.unscoped().findOne({ where: { reservation_id: booking.body.reservation.id } });
+        const otherChargeId = 'pay_999001';
+        asaasCharges.set(otherChargeId, { id: otherChargeId, status: 'PENDING', value: 10 });
+        const other = await PaymentModel.create({
+            tenant_id: deposit.tenant_id,
+            reservation_id: deposit.reservation_id,
+            amount: 10,
+            method: 'PIX',
+            status: 'PENDING',
+            kind: 'FULL',
+            provider: 'asaas',
+            provider_charge_id: otherChargeId
+        });
+
+        const res = await request(app)
+            .put(`/reservations/${booking.body.reservation.id}/check-in`)
+            .set('Authorization', `Bearer ${hotelA.jwt}`);
+
+        expect(res.status).toBe(200);
+        expect(res.body.status).toBe('CHECKED_IN');
+        const deleted = fetchMock.mock.calls.filter(([, options = {}]) => options.method === 'DELETE').map(([url]) => url);
+        expect(deleted).toEqual([`${BASE}/payments/${depositChargeId}`]);
+        expect((await PaymentModel.unscoped().findByPk(deposit.id)).status).toBe('FAILED');
+        expect((await PaymentModel.unscoped().findByPk(other.id)).status).toBe('PENDING');
     });
 });
