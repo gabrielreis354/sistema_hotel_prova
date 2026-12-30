@@ -22,7 +22,7 @@
 ## Pendências
 1. **Ordem de merge:** #252 (Gabriel) → #260 → #267 → #268, #269 e #270 juntos.
 2. **Gabriel:** `docs/qa/repasses/para_gabriel_29122026.md` (último administrador, sessão de quem foi excluído, tamanho da senha, maiúsculas no e-mail).
-3. **Regra das 3 horas na API:** PR de `fix/regra-3h-saida-vazia`, para a `develop`.
+3. **Regra das 3 horas na API:** #271, para a `develop`, com CI verde. O Gabriel precisa conferir a mudança no teste antigo.
 4. **Melhoria:** perguntar antes de descartar o formulário alterado.
 5. **T-12.2:** pergunta de cobrança fora do horário no check-in e no check-out.
 6. **T-12.4 B:** lista de estadias em curso para registrar no portal da FNRH.
