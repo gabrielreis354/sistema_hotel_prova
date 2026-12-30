@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { NavLink } from 'react-router-dom';
-import { PageHeader, cn } from '@hotel/ui';
+import { PageHeader } from '@hotel/ui';
+import { TabNav } from '../../../components/TabNav.js';
 
 const TABS = [
   { to: '/quartos', label: 'Quartos', end: true },
@@ -15,24 +15,7 @@ export function RoomsHeader({ title, action }: { title: string; action?: ReactNo
   return (
     <div className="space-y-3">
       <PageHeader title={title} action={action} />
-      <nav aria-label="Quartos e categorias" className="flex gap-1 border-b border-gray-200">
-        {TABS.map((t) => (
-          <NavLink
-            key={t.to}
-            to={t.to}
-            end={t.end}
-            className={({ isActive }) =>
-              cn(
-                '-mb-px inline-flex min-h-touch items-center border-b-2 px-4 text-sm desk:min-h-0 xl:py-2',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',
-                isActive ? 'border-brand font-medium text-brand' : 'border-transparent text-gray-600 hover:text-gray-900',
-              )
-            }
-          >
-            {t.label}
-          </NavLink>
-        ))}
-      </nav>
+      <TabNav label="Quartos e categorias" tabs={TABS} />
     </div>
   );
 }
