@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatCnpj, formatCpf, isValidCnpj } from './index.js';
+import { formatCnpj, formatCpf, isValidCnpj, isValidCpf } from './index.js';
 
 describe('formatCpf', () => {
   it('11 digitos crus viram 000.000.000-00', () => {
@@ -54,5 +54,12 @@ describe('CNPJ', () => {
     expect(formatCnpj('11222333000181')).toBe('11.222.333/0001-81');
     expect(formatCnpj('12abc34501de35')).toBe('12.ABC.345/01DE-35');
     expect(formatCnpj('123')).toBe('123');
+  });
+});
+
+describe('isValidCpf', () => {
+  it('segue o backend: só os dois formatos, com os dígitos conferidos', () => {
+    for (const v of ['52998224725', '529.982.247-25', ' 529.982.247-25 ']) expect(isValidCpf(v), v).toBe(true);
+    for (const v of ['52998224726', '30000000014', '529982247-25', '11111111111', '5299822472', 'CPF 52998224725', '']) expect(isValidCpf(v), v).toBe(false);
   });
 });
