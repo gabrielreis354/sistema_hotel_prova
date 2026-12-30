@@ -42,6 +42,7 @@ Substituem as pendências espalhadas em relatórios de sessão, que não eram ex
 | [SPEC-09](SPEC-09-acabamento-telas-mvp.md) | Correções das telas do MVP (revisão de 15/11) | 🟠 Alta | 🟡 Aprovada 15/11 | Congelamento de 24/11 |
 | [SPEC-10](SPEC-10-identidade-visual.md) | Identidade visual, do login à administração | 🟢 Proposta (opcional) | 🟡 Login na `develop` (#181, 18/11); plano das outras telas aprovado em 18/11 (§10) | — |
 | [SPEC-11](SPEC-11-robustez-balcao-mvp.md) | Robustez do balcão: duplo clique, CPF, reserva no passado, painel sem rede (banca simulada de 15/11) | 🟠 Alta | ✅ T-11.1 a T-11.4 (#202 a #205, #209), 22/11; CA-11.e no 5º sem. | — |
+| [SPEC-12](SPEC-12-obrigacoes-legais.md) | Obrigações legais do hotel: FNRH Digital, menores, Cadastur, diária, dados da nota, LGPD e registros de acesso (RF-059 a RF-065) | 🔴 **Crítica** | 🟢 Aprovada em 20/12/2026 (#247). API da T-12.4 A (#259) e da T-12.2 (#261) na `develop` | Código da FNRH |
 | [SPEC_DOC](../SPEC_DOCUMENTACAO_OFICIAL_23ago2026.md) | Documentação Acadêmica | 🟠 Alta | 🟡 Fase A completa | — |
 
 > **SPEC-07** nasceu em 09/09 do levantamento `docs/frontend/REQUISITOS_TELAS_PMS_09set2026.md`. Não é exigida pelo Termo de Aceite — é exigida pela realidade: a tarifa hoje é um número por categoria, e nenhum hotel opera assim. Ficou fora da SPEC-05 porque a maior parte do trabalho é backend.

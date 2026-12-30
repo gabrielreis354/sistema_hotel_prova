@@ -73,12 +73,15 @@ CHECKED_IN → CANCELLED            (não permitido)
 >
 > **Janela do check-in (decisão do Gabriel de 15/11/2026):** além do status, o check-in só
 > abre quando a data de entrada já chegou e a de saída ainda não. Hoje é contado no horário do hotel.
-> Entrada futura → 422 `CHECK_IN_TOO_EARLY`; saída hoje ou antes → 422 `RESERVATION_EXPIRED`,
+> Entrada futura → 422 `CHECK_IN_TOO_EARLY`; saída já passada, ou hoje depois do horário de
+> saída → 422 `RESERVATION_EXPIRED`,
 > e a reserva vencida se cancela. Chegada atrasada dentro do período vale. Backend em
 > `app/utils/checkInWindow.js`; frontend em `checkInWindow` do `@hotel/domain`.
-> **Limitação aceita no MVP (15/11):** o hóspede que chega de madrugada no dia da saída
-> (reserva de 14 a 15/11, chegada à 01:30 de 15/11) cai em `RESERVATION_EXPIRED`. Tolerância
-> com horário de corte fica para o 5º semestre.
+> **Horários do hotel (SPEC-12, T-12.2, 21/12/2026):** no dia da saída, a chegada vale até o
+> horário de saída do hotel (12:00 sem horário cadastrado), e o walk-in de madrugada entra com a
+> data de ontem com `confirm_previous_day`. Entrada antes do horário ou saída depois pede a
+> decisão da recepção (`off_hours`), só quando o hotel cadastrou o horário. Base: Portaria MTur
+> 28/2025 (diária de 24 h, até 3 h de limpeza). Backend em `app/utils/hotelSchedule.js` e `offHours.js`.
 
 ### Máquina de estados — Quartos
 

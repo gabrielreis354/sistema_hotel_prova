@@ -52,3 +52,8 @@ export function addDaysISO(iso: string, days: number): string {
 export function todayISO(): string {
   return formatInTimeZone(new Date(), HOTEL_TZ, 'yyyy-MM-dd');
 }
+
+/** Hora de agora como 'HH:mm' no fuso do hotel (a `time` da janela do check-in). */
+export function nowTimeHHMM(): string {
+  return formatInTimeZone(new Date(), HOTEL_TZ, 'HH:mm');
+}

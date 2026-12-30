@@ -128,3 +128,55 @@ O Anexo I também lista origem imediata, próximo destino e placa do veículo, q
 5. Como corrigir pela API uma ficha aceita com dado errado?
 6. O BOH ainda precisa ser enviado, ou a FNRH Digital o substitui?
 7. O `cpf_solicitante` é o de quem fez o check-in ou o do responsável no Cadastur? O manual diz que ele "rastreia quem fez o acesso"; um [fornecedor de PMS](https://desbravador.movidesk.com/kb/pt-br/article/571702/) orienta usar o do responsável.
+
+## 9. Como o Gesway envia (T-12.4 A)
+
+O que já está no código, do servidor ao hotel. A ficha completa, os menores e a tela de situação
+ficam para a fase B.
+
+**No servidor.** `FNRH_PROVIDER` escolhe o ambiente: `off` (padrão), `simulator`, `homologation` ou
+`production`. Os endereços do governo são fixos no código; o simulador usa `FNRH_SIMULATOR_URL`.
+Produção só sobe com `FNRH_PRODUCTION_ALLOWED=true`. Com a FNRH ligada, o servidor exige a
+`CREDENTIALS_KEY`. Configuração inválida impede a subida.
+
+**No hotel.** O `ADMIN` grava a credencial em `PUT /tenants/me/credentials/fnrh/<ambiente>` e liga o
+envio em `PUT /tenants/me/fnrh` (`{ "enabled": true }`, com `starts_at` opcional). Só os check-ins a
+partir do início entram na fila. `GET /tenants/me/fnrh` mostra a situação.
+
+**O caminho de uma ficha.**
+1. O check-in cria a ficha na mesma transação, com o horário real. A recepção não espera o governo.
+2. Quinze minutos depois (D-12), o worker envia `POST /hospedagem/registrar` com o CPF de quem fez o
+   check-in em `cpf_solicitante`. Sem esse CPF, a ficha fica `INCOMPLETE`.
+3. O check-out grava a hora da saída, e o worker envia `PATCH /hospedes/{id}/checkout` depois de o
+   registro ser aceito.
+
+**Quando dá errado.**
+
+| Resposta | O que acontece |
+|---|---|
+| 400, 404, 409, 422 | `REJECTED`, com o motivo do MTur guardado na ficha |
+| 401, credencial ausente ou que não abre | `BLOCKED` para o hotel inteiro naquele ambiente. Gravar credencial nova retoma |
+| 403 | `REJECTED` só daquela ficha. Com dois usuários diferentes, o hotel é bloqueado |
+| 5xx, prazo esgotado, rede | Nova tentativa, com espera que dobra até 1 hora |
+
+Antes de qualquer nova tentativa, o worker consulta o MTur (`GET /reservas` pelo `numero_reserva`,
+depois os hóspedes pelo documento). Assim, um prazo esgotado depois de o MTur gravar não duplica a
+hospedagem. Fichas paradas há mais de 24 horas aparecem no `GET /tenants/me/fnrh` e na métrica
+`fnrh_submissions_stale`.
+
+**Simulador para desenvolvimento.**
+
+```bash
+cd services/core-service
+FNRH_SIMULATOR_PORT=4010 node tests/helpers/fnrhSimulator.js
+# no .env: FNRH_PROVIDER=simulator e FNRH_SIMULATOR_URL=http://localhost:4010/FNRH_API/rest/v2
+```
+
+Sem `FNRH_SIMULATOR_CREDENTIALS`, o simulador aceita qualquer credencial.
+
+**A conferir na homologação.** O simulador segue a nossa leitura do manual, e quatro pontos dependem
+do comportamento real:
+- o `numero_reserva` repetido (aqui dá 400);
+- o 403;
+- se o filtro `codigo_reserva` é exato (o cliente compara por igualdade de qualquer jeito);
+- o tamanho máximo do `numero_reserva`: enviamos o id da reserva, com 36 caracteres (pergunta 4).

@@ -5,7 +5,7 @@
  * Fonte: os quartos do core (GET /rooms) cruzados com as chegadas e os hóspedes na casa, que o painel
  * já busca. Não depende do analytics: com ele fora, a recepção continua vendo o hotel.
  */
-import { checkInWindow, type StatusTone } from '@hotel/domain';
+import { checkInWindow, type CheckInClock, type StatusTone } from '@hotel/domain';
 import type { ArrivalRow, TodayReservation } from './todayLogic.js';
 
 /** O que a fita lê de um quarto (o `Room` do OpenAPI cabe aqui). */
@@ -90,6 +90,7 @@ export function hotelStrip(
   arrivals: readonly ArrivalRow[],
   inHouse: readonly TodayReservation[],
   today = '',
+  clock?: CheckInClock,
 ): HotelStrip {
   // Duas chegadas no mesmo quarto acontecem: a listagem traz a vencida, e o conflito não barra a seguinte.
   // A do prazo vence a atrasada, qualquer que seja a ordem da lista (🟡2 do qa-redteam da F3).
@@ -97,10 +98,10 @@ export function hotelStrip(
   for (const a of arrivals) {
     const id = a.reservation.room?.id;
     if (!id) continue;
-    // Vencida (saída hoje ou antes) não chega mais: o check-in é barrado e a reserva vai ser cancelada,
+    // Vencida (passou do horário de saída do hotel, no dia da saída) não chega mais: o check-in é barrado e a reserva vai ser cancelada,
     // então o quarto é livre para vender (🟡1 do qa-explorador de 26/11). Mesma regra do botão de check-in.
     const { check_in_date: inDate, check_out_date: outDate } = a.reservation;
-    if (today && inDate && outDate && checkInWindow(inDate, outDate, today) === 'EXPIRED') continue;
+    if (today && inDate && outDate && checkInWindow(inDate, outDate, today, clock) === 'EXPIRED') continue;
     const current = arrivalByRoom.get(id);
     if (!current || (current.late && !a.late)) arrivalByRoom.set(id, a);
   }

@@ -75,6 +75,16 @@ describe('fita do hotel (SPEC-10 F3, protótipo de 22/11)', () => {
     expect(hotelStrip(ROOMS, [arrival(vencida, true)], [], '2026-11-25').counts.booked).toBe(1);
   });
 
+  // T-12.2: no dia da saída, a chegada de madrugada vale até o horário de saída do hotel. A linha de
+  // Chegadas já a mostra com o botão; a fita não pode dizer que o quarto está livre para vender.
+  it('a chegada de madrugada no dia da saída segura o quarto até o horário de saída', () => {
+    const madrugada = res('r5', 'b', 'Rosa Lima', { status: 'CONFIRMED', check_in_date: '2026-11-25', check_out_date: '2026-11-26' });
+    const fita = (time: string) =>
+      hotelStrip(ROOMS, [arrival(madrugada, true)], [], '2026-11-26', { time, checkOutTime: '12:00' }).counts;
+    expect(fita('01:30')).toMatchObject({ booked: 1, free: 2 });
+    expect(fita('12:00')).toMatchObject({ booked: 0, free: 3 });
+  });
+
   it('a chegada não pinta um quarto que não está disponível (o status do core manda)', () => {
     const s = hotelStrip(ROOMS, [arrival(res('r3', 'd', 'Ana', { status: 'CONFIRMED' }))], []);
     expect(s.floors.flatMap((f) => f.rooms).find((r) => r.number === '201')!.tone).toBe('cleaning');

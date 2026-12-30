@@ -1,4 +1,5 @@
 import { saveCredential } from '../../services/credentials/index.js';
+import { resumeBlockedTenant } from '../../services/fnrh/queue.js';
 import { isCredentialSlot, parseCredential } from '../../services/credentials/providers.js';
 import { CredentialVaultError } from '../../utils/credentialCipher.js';
 import { logError } from '../../utils/logError.js';
@@ -15,7 +16,10 @@ export default async function SaveCredentialController(request, response) {
         if (error) return response.status(400).json({ error });
 
         const context = { tenantId: request.user.tenantId, provider, environment };
-        return response.status(200).json(await saveCredential(context, secret));
+        const saved = await saveCredential(context, secret);
+        // Credencial nova retoma os envios suspensos do hotel naquele ambiente (SPEC-12, CA-12.j).
+        if (provider === 'fnrh') await resumeBlockedTenant({ tenantId: context.tenantId, environment });
+        return response.status(200).json(saved);
     } catch (error) {
         logError('SaveCredentialController', error);
         if (error instanceof CredentialVaultError) {

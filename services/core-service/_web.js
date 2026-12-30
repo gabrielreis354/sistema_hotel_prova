@@ -46,6 +46,16 @@ try {
     process.exit(1);
 }
 
+// Fail-fast da FNRH (SPEC-12 §5.3): FNRH_PROVIDER fora da lista, produção sem liberação explícita,
+// simulador sem endereço ou FNRH ligada sem CREDENTIALS_KEY não sobem.
+const { resolveFnrhConfig } = await import('./app/services/fnrh/index.js');
+try {
+    resolveFnrhConfig();
+} catch (error) {
+    console.error(`❌ ${error.message} — servidor não vai subir.`);
+    process.exit(1);
+}
+
 // Inicializa os relacionamentos do Sequelize
 app();
 
@@ -71,3 +81,8 @@ const { startOutboxPublisherFromEnv } = await import('./app/services/outbox/publ
 // fim do prazo de encerramento do pod. Lote interrompido não se perde — a transação cai junto com
 // a conexão e o lote volta na próxima rodada de outra réplica.
 startOutboxPublisherFromEnv();
+
+// Worker da FNRH (SPEC-12, T-12.4): envia as fichas da fila. Com FNRH_PROVIDER=off fica desligado.
+// Várias réplicas podem rodar juntas: a posse por ficha (SKIP LOCKED) impede envio em dobro.
+const { startFnrhWorkerFromEnv } = await import('./app/services/fnrh/worker.js');
+startFnrhWorkerFromEnv();

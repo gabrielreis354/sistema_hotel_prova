@@ -24,12 +24,15 @@ function reply(status: number, body: unknown) {
   return { data: ok ? body : undefined, error: ok ? undefined : body, response: { status, ok } };
 }
 
-async function renderDetail(status: string, { aba }: { aba?: 'conta' } = {}) {
+async function renderDetail(
+  status: string,
+  { aba, checkIn = '2026-11-20', checkOut = '2026-11-22' }: { aba?: 'conta'; checkIn?: string; checkOut?: string } = {},
+) {
   const reservation = {
     id: 'res1',
     status,
-    check_in_date: '2026-11-20',
-    check_out_date: '2026-11-22',
+    check_in_date: checkIn,
+    check_out_date: checkOut,
     total_amount: '300.00',
     room_id: 'r1',
     guest: { id: 'g1', full_name: 'Maria Oliveira', cpf: '12345678901' },
@@ -109,6 +112,31 @@ describe('ReservationDetailPage — saldo a receber (decisão de 16/11, CA-08.e)
 
   it('sem quem possa receber (sessão vazia): o check-out continua a principal', async () => {
     expect(primaryButtons(await renderDetail('CHECKED_IN', { aba: 'conta' }))).toEqual(['Fazer check-out']);
+  });
+});
+
+describe('ReservationDetailPage — chegada de madrugada no dia da saída (T-12.2)', () => {
+  // Reserva de 21 a 22/11; sem horário de saída cadastrado, vale 12:00, como no backend.
+  async function at(isoWithOffset: string) {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(isoWithOffset));
+    try {
+      return await renderDetail('CONFIRMED', { checkIn: '2026-11-21', checkOut: '2026-11-22' });
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it('às 01:30 do dia da saída o check-in fica habilitado', async () => {
+    const html = await at('2026-11-22T01:30:00-03:00');
+    expect(html).toContain('Fazer check-in');
+    expect(html).not.toContain('acao-checkin-motivo');
+    expect(html).not.toContain('Reserva vencida');
+  });
+
+  it('às 12:00 do dia da saída a reserva está vencida', async () => {
+    const html = await at('2026-11-22T12:00:00-03:00');
+    expect(html).toContain('Reserva vencida: a saída é hoje.');
   });
 });
 

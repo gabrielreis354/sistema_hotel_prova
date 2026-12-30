@@ -62,6 +62,19 @@ export function serverMessage(body: unknown): string | undefined {
 
 const CHECK_IN_WINDOW_CODES = ['CHECK_IN_TOO_EARLY', 'RESERVATION_EXPIRED'];
 
+// Fora do horário do hotel (SPEC-12, CA-12.u): o servidor pede a decisão de cobrar, que esta tela
+// ainda não pergunta. Mensagem verdadeira em vez de "mudou em outro atendimento".
+const OFF_HOURS_CODES = ['EARLY_CHECK_IN_DECISION_REQUIRED', 'LATE_CHECK_OUT_DECISION_REQUIRED'];
+
+function offHoursMessage(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null || !('code' in body) || !OFF_HOURS_CODES.includes(String(body.code))) return null;
+  const time = 'scheduled_time' in body ? String(body.scheduled_time) : '';
+  const early = body.code === OFF_HOURS_CODES[0];
+  return early
+    ? `A entrada é antes do horário do hotel (${time}). A decisão de cobrar a antecipação ainda não está nesta tela.`
+    : `A saída é depois do horário do hotel (${time}). A decisão de cobrar a saída tardia ainda não está nesta tela.`;
+}
+
 export function isCheckInWindowError(body: unknown): boolean {
   return typeof body === 'object' && body !== null && 'code' in body && CHECK_IN_WINDOW_CODES.includes(String(body.code));
 }
@@ -222,6 +235,8 @@ export async function transitionReservation(id: string, action: ReservationTrans
 
   // Check-in fora da janela de datas (regra de 15/11/2026): não é corrida com outro atendimento,
   // e a mensagem do servidor já diz o que fazer.
+  const offHours = response.status === 422 ? offHoursMessage(error) : null;
+  if (offHours) throw new ApiError(offHours, 422);
   if (response.status === 422 && isCheckInWindowError(error)) {
     throw new ApiError(serverMessage(error) ?? TRANSITION_FAILURE[action], 422);
   }
