@@ -57,11 +57,17 @@ export type CheckInWindow = 'OPEN' | 'TOO_EARLY' | 'EXPIRED';
 /** Sem horário de saída cadastrado, a chegada de madrugada conta até 12:00 (igual ao backend). */
 export const DEFAULT_CHECK_OUT_TIME = '12:00';
 
+/** A hora de agora e o horário de saída do hotel, ambos 'HH:MM' no fuso do hotel. */
+export interface CheckInClock {
+  time?: string;
+  checkOutTime?: string;
+}
+
 export function checkInWindow(
   checkIn: string,
   checkOut: string,
   today: string,
-  { time, checkOutTime }: { time?: string; checkOutTime?: string } = {},
+  { time, checkOutTime }: CheckInClock = {},
 ): CheckInWindow {
   if (today < checkIn) return 'TOO_EARLY';
   if (today < checkOut) return 'OPEN';

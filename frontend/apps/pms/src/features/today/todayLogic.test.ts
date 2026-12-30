@@ -81,6 +81,15 @@ describe('arrivalRows', () => {
     );
     expect(rows.map((r) => r.reservation.id)).toEqual(['saiAmanha']);
   });
+
+  // T-12.2 (21/12): no dia da saída, a chegada vale até o horário de saída do hotel.
+  it('saída hoje com o relógio: chegada de madrugada entra, depois do horário de saída não', () => {
+    const upcoming = [res('madrugada', 'CONFIRMED', '2026-11-03', TODAY)];
+    expect(arrivalRows(upcoming, TODAY, new Set(), { time: '01:30', checkOutTime: '12:00' }).map((r) => r.reservation.id)).toEqual([
+      'madrugada',
+    ]);
+    expect(arrivalRows(upcoming, TODAY, new Set(), { time: '12:00', checkOutTime: '12:00' })).toEqual([]);
+  });
 });
 
 describe('departureRows e inHouseRows', () => {
